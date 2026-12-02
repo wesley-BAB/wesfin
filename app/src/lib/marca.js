@@ -1,4 +1,4 @@
-// Geometria da marca WESFIN: faixa em "W" que vira seta para cima + barras de gráfico.
+// Geometria da marca WESFIN: faixa em "W" que vira seta para cima.
 // Usada pelo componente Marca (app) e por scripts/gerar-icones.mjs (ícones e favicon),
 // para que a logo seja igual em todo lugar.
 
@@ -52,13 +52,6 @@ export const SETA = [
   [xFimHaste + PONTA * dir[0], yFimHaste + PONTA * dir[1]],
   [xFimHaste + ABA * perp[0], yFimHaste + ABA * perp[1]],
 ];
-
-// Barras crescentes no vão debaixo do pico central
-export const BARRAS = [
-  { x: x1 + meia + 3, altura: 6 },
-  { x: x1 + meia + 8, altura: 10.5 },
-  { x: x1 + meia + 13, altura: 15 },
-].map((b) => ({ ...b, largura: 3.6, y: BASE + 1 - b.altura })); // +1: alinha com o canto arredondado da faixa
 
 const xs = [...FAIXA.flatMap((s) => s.pontos), ...SETA].map((p) => p[0]);
 const ys = [...FAIXA.flatMap((s) => s.pontos), ...SETA].map((p) => p[1]);

@@ -3,9 +3,8 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { NomeMarca, Selo } from '../../components/Marca';
+import { LogoAnimada } from '../../components/Marca';
 import { Avatar, MenuSuspenso } from '../../components/Topo';
-import { IconeWesia } from '../../components/Wesia';
 import { Icone } from '../../components/ui';
 import { useApp } from '../../contexto/AppContexto';
 import { api } from '../../lib/api';
@@ -13,9 +12,10 @@ import { brl, periodo, totais, TIPOS } from '../../lib/formato';
 
 const saudacao = (h) => (h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite');
 
-// Tela inicial: faixa verde com saudação, cartão com o mês e os dois atalhos.
+// Tela inicial: faixa verde com saudação, cartão com o mês e o atalho para os registros.
+// O registro rápido com a WESIA é o botão flutuante (layout da área logada).
 export default function Inicio() {
-  const { usuario, conta, versao, avisar, setChatAberto } = useApp();
+  const { usuario, conta, versao, avisar } = useApp();
   const insets = useSafeAreaInsets();
   const [menu, setMenu] = useState(false);
   const [t, setT] = useState(null);
@@ -52,10 +52,7 @@ export default function Inicio() {
             >
               <Avatar usuario={usuario} tamanho={38} />
             </Pressable>
-            <View className="flex-row items-center gap-2">
-              <Selo tamanho={30} />
-              <NomeMarca tamanho={15} clara />
-            </View>
+            <LogoAnimada />
             <Pressable
               onPress={() => router.push('/graficos')}
               accessibilityLabel="Gráficos"
@@ -104,19 +101,9 @@ export default function Inicio() {
           })}
         </View>
 
-        {/* Botões flexíveis: qualquer texto (ou tradução) quebra linha dentro do botão,
-            que cresce na altura; os ícones não encolhem. */}
+        {/* Botão flexível: qualquer texto (ou tradução) quebra linha dentro dele, que
+            cresce na altura; o ícone não encolhe. O registro rápido é o botão flutuante. */}
         <View className="gap-3">
-          <Pressable
-            onPress={() => setChatAberto(true)}
-            accessibilityRole="button"
-            className="min-h-[64px] flex-row items-center justify-center gap-3 rounded-[32px] bg-marca px-6 py-4 shadow-lg shadow-marca/30 active:scale-[0.98] active:bg-marca-escuro"
-          >
-            <View className="shrink-0">
-              <IconeWesia tamanho={26} />
-            </View>
-            <Text className="shrink text-center text-lg font-bold leading-6 text-white">Registre rápido com WESIA</Text>
-          </Pressable>
           <Pressable
             onPress={() => router.push('/painel')}
             accessibilityRole="button"

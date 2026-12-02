@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ARREDONDAR, BARRAS, CAIXA, FAIXA, GRADIENTES, SETA, caminho } from '../src/lib/marca.js';
+import { ARREDONDAR, CAIXA, FAIXA, GRADIENTES, SETA, caminho } from '../src/lib/marca.js';
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
 const FUNDO = ['#13281b', '#08110c']; // verde quase preto, do topo para baixo
@@ -21,9 +21,6 @@ function defs(faixaClara) {
     <linearGradient id="claro" gradientUnits="userSpaceOnUse" x1="0" y1="${CAIXA.y}" x2="0" y2="${CAIXA.y + CAIXA.altura}">
       <stop offset="0" stop-color="${c0}"/><stop offset="1" stop-color="${c1}"/>
     </linearGradient>
-    <linearGradient id="barra" gradientUnits="userSpaceOnUse" x1="0" y1="${CAIXA.y + CAIXA.altura}" x2="0" y2="${CAIXA.y + CAIXA.altura * 0.55}">
-      <stop offset="0" stop-color="${v1}"/><stop offset="1" stop-color="${v2}"/>
-    </linearGradient>
     <linearGradient id="fundo" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="${FUNDO[0]}"/><stop offset="1" stop-color="${FUNDO[1]}"/>
     </linearGradient>`;
@@ -37,7 +34,6 @@ function desenho({ x, y, largura, mono = false }) {
   const formas = [
     ...FAIXA.map((s) => `<path d="${caminho(s.pontos)}" fill="${cor(s.cor)}" stroke="${cor(s.cor)}" ${borda}/>`),
     `<path d="${caminho(SETA)}" fill="${cor('verde')}" stroke="${cor('verde')}" ${borda}/>`,
-    ...BARRAS.map((b) => `<rect x="${b.x}" y="${b.y}" width="${b.largura}" height="${b.altura}" rx="1" fill="${mono ? '#ffffff' : 'url(#barra)'}"/>`),
   ];
   return `<g transform="translate(${x} ${y}) scale(${escala}) translate(${-CAIXA.x} ${-CAIXA.y})">${formas.join('')}</g>`;
 }

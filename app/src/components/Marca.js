@@ -1,7 +1,8 @@
-import { Text, View } from 'react-native';
-import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import { useEffect, useRef } from 'react';
+import { AccessibilityInfo, Animated, Easing, Platform, Text, View, useWindowDimensions } from 'react-native';
+import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 import { useApp } from '../contexto/AppContexto';
-import { ARREDONDAR, BARRAS, CAIXA, FAIXA, GRADIENTES, SETA, caminho } from '../lib/marca';
+import { ARREDONDAR, CAIXA, FAIXA, GRADIENTES, SETA, caminho } from '../lib/marca';
 
 const PROPORCAO = CAIXA.largura / CAIXA.altura;
 
@@ -28,18 +29,11 @@ export function Marca({ altura = 32, faixa = 'auto' }) {
           <Stop offset="0" stopColor={c0} />
           <Stop offset="1" stopColor={c1} />
         </LinearGradient>
-        <LinearGradient id={`barra-${tom}`} gradientUnits="userSpaceOnUse" x1="0" y1={baixo} x2="0" y2={CAIXA.y + CAIXA.altura * 0.55}>
-          <Stop offset="0" stopColor={v1} />
-          <Stop offset="1" stopColor={v2} />
-        </LinearGradient>
       </Defs>
       {FAIXA.map((s, i) => (
         <Path key={i} d={caminho(s.pontos)} {...contorno(s.cor === 'verde' ? `url(#verde-${tom})` : `url(#faixa-${tom})`)} />
       ))}
       <Path d={caminho(SETA)} {...contorno(`url(#verde-${tom})`)} />
-      {BARRAS.map((b, i) => (
-        <Rect key={i} x={b.x} y={b.y} width={b.largura} height={b.altura} rx={1} fill={`url(#barra-${tom})`} />
-      ))}
     </Svg>
   );
 }
@@ -50,6 +44,78 @@ export function NomeMarca({ tamanho = 16, clara = false }) {
     <Text className={`font-extrabold ${clara ? 'text-white' : 'text-tinta'}`} style={{ fontSize: tamanho, letterSpacing: tamanho * 0.12 }}>
       WES<Text className={clara ? 'text-white/80' : 'text-marca'}>FIN</Text>
     </Text>
+  );
+}
+
+// Logo da faixa verde da tela inicial. Na primeira vez que a tela abre (por sessão do
+// app), o W entra pela lateral como um raio, com rastro, e para no meio com um quique;
+// depois o nome aparece. Com "reduzir movimento" ligado, já aparece parada.
+let animouNestaSessao = false;
+
+export function LogoAnimada({ tamanho = 30 }) {
+  const { width } = useWindowDimensions();
+  const animar = useRef(!animouNestaSessao).current;
+  const fora = useRef(new Animated.Value(animar ? 1 : 0)).current; // 1 = fora da tela, 0 = no lugar
+  const quique = useRef(new Animated.Value(animar ? 0 : 1)).current;
+  const nome = useRef(new Animated.Value(animar ? 0 : 1)).current;
+
+  useEffect(() => {
+    if (!animar) return;
+    animouNestaSessao = true;
+    const nativo = Platform.OS !== 'web';
+    AccessibilityInfo.isReduceMotionEnabled?.()
+      .catch(() => false)
+      .then((reduzir) => {
+        if (reduzir) {
+          fora.setValue(0);
+          quique.setValue(1);
+          nome.setValue(1);
+          return;
+        }
+        Animated.sequence([
+          Animated.delay(200),
+          Animated.timing(fora, { toValue: 0, duration: 380, easing: Easing.out(Easing.exp), useNativeDriver: nativo }),
+          Animated.parallel([
+            Animated.spring(quique, { toValue: 1, friction: 3.5, tension: 180, useNativeDriver: nativo }),
+            Animated.timing(nome, { toValue: 1, duration: 320, delay: 80, easing: Easing.out(Easing.cubic), useNativeDriver: nativo }),
+          ]),
+        ]).start();
+      });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const distancia = width * 0.75;
+  const rastro = (largura, topo, espessura) => (
+    <Animated.View
+      pointerEvents="none"
+      style={{
+        position: 'absolute', right: tamanho * 0.6, top: topo, width: largura, height: espessura, borderRadius: espessura,
+        backgroundColor: '#ffffff',
+        opacity: fora.interpolate({ inputRange: [0, 0.04, 0.3, 1], outputRange: [0, 0.25, 0.85, 0.85] }),
+      }}
+    />
+  );
+
+  return (
+    <View className="flex-row items-center gap-2" accessibilityRole="header" accessibilityLabel="WESFIN">
+      <Animated.View
+        style={{
+          transform: [
+            { translateX: fora.interpolate({ inputRange: [0, 1], outputRange: [0, -distancia] }) },
+            { skewX: fora.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '-18deg'] }) },
+            { scale: quique.interpolate({ inputRange: [0, 1], outputRange: [1.25, 1] }) },
+          ],
+        }}
+      >
+        {rastro(tamanho * 2.4, tamanho * 0.3, 3)}
+        {rastro(tamanho * 1.6, tamanho * 0.62, 2)}
+        <Selo tamanho={tamanho} />
+      </Animated.View>
+      <Animated.View
+        style={{ opacity: nome, transform: [{ translateX: nome.interpolate({ inputRange: [0, 1], outputRange: [-10, 0] }) }] }}
+      >
+        <NomeMarca tamanho={tamanho / 2} clara />
+      </Animated.View>
+    </View>
   );
 }
 
