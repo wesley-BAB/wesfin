@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useApp } from '../contexto/AppContexto';
 import { api } from '../lib/api';
+import { celebrar } from '../lib/celebrar';
 import { confirmar } from '../lib/confirmar';
 import { brl, dataCurta, dataHora, diaSemana, hora, lerCampoData, lerNumero, paraCampoData, TIPOS } from '../lib/formato';
 import { Botao, BotaoMini, Campo, Folha, Icone, Opcoes, Segmentado } from './ui';
@@ -170,6 +171,7 @@ export function FolhaTransacao({ visivel, transacao, preset = {}, aoFechar }) {
       avisar('Salvo');
       atualizarDados();
       aoFechar();
+      if (!editar) celebrar(f.tipo);
     } catch (e) {
       avisar(e.message);
     }

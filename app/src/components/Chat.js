@@ -6,6 +6,8 @@ import { api } from '../lib/api';
 import { TIPOS, hora } from '../lib/formato';
 import { useCores } from '../lib/tema';
 import { useDitado } from '../lib/voz';
+import { celebrar } from '../lib/celebrar';
+import { HostCelebracao } from './Celebracao';
 import { AvatarWesia, NOME_WESIA } from './Wesia';
 import { Icone } from './ui';
 
@@ -162,6 +164,7 @@ export function Chat() {
       dizer(r.resposta, { erro: r.erro, transacao: r.transacao, ...extra });
       if (r.guia) perguntar(r.guia); // não entendeu: segue perguntando só o que falta
       if (r.transacao) {
+        celebrar(r.transacao.tipo);
         atualizarDados();
         if (r.categoriaCriada) carregarCategorias();
         dizer(inicio.guia.fim, { guia: { etapa: 'fim', dados: {} } });
@@ -411,6 +414,7 @@ export function Chat() {
             )}
           </View>
         </KeyboardAvoidingView>
+        <HostCelebracao />
       </View>
     </Modal>
   );

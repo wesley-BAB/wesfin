@@ -3,6 +3,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { HostCelebracao } from '../components/Celebracao';
 import { HostConfirmacao } from '../components/Confirmacao';
 import { AppProvider, useApp } from '../contexto/AppContexto';
 import { useCores } from '../lib/tema';
@@ -34,6 +35,7 @@ function Telas() {
       <StatusBar style={tema === 'escuro' ? 'light' : 'dark'} />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: cores.fundo } }} />
       <Aviso />
+      <HostCelebracao />
       <HostConfirmacao />
     </>
   );
