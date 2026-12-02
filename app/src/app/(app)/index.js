@@ -88,36 +88,44 @@ export default function Inicio() {
                 onPress={() => router.push('/painel')}
                 className={`flex-row items-center gap-4 px-5 py-5 active:bg-fundo ${i ? 'border-t border-borda' : ''}`}
               >
-                <View className={`h-10 w-10 items-center justify-center rounded-xl ${v.fundo}`}>
+                <View className={`h-10 w-10 shrink-0 items-center justify-center rounded-xl ${v.fundo}`}>
                   <Icone nome={v.icone} tamanho={20} cor={v.tom} />
                 </View>
-                <View className="flex-1">
+                <View className="min-w-0 flex-1">
                   <Text className="text-[15px] text-tinta-2" numberOfLines={1}>
                     <Text className="font-bold text-tinta">{l.destaque}</Text> {l.resto}
                   </Text>
                   {l.detalhe ? <Text className="text-xs text-tinta-mudo" numberOfLines={1}>{l.detalhe}</Text> : null}
                 </View>
-                <Text className="text-base font-bold text-tinta">{l.valor === undefined ? '…' : brl(l.valor)}</Text>
+                <Text className="shrink-0 text-base font-bold text-tinta">{l.valor === undefined ? '…' : brl(l.valor)}</Text>
                 <Icone nome="chevron-right" tamanho={18} cor="mudo" />
               </Pressable>
             );
           })}
         </View>
 
+        {/* Botões flexíveis: qualquer texto (ou tradução) quebra linha dentro do botão,
+            que cresce na altura; os ícones não encolhem. */}
         <View className="gap-3">
           <Pressable
             onPress={() => setChatAberto(true)}
-            className="flex-row items-center justify-center gap-3 rounded-full bg-marca py-5 shadow-lg shadow-marca/30 active:scale-[0.98] active:bg-marca-escuro"
+            accessibilityRole="button"
+            className="min-h-[64px] flex-row items-center justify-center gap-3 rounded-[32px] bg-marca px-6 py-4 shadow-lg shadow-marca/30 active:scale-[0.98] active:bg-marca-escuro"
           >
-            <IconeWesia tamanho={26} />
-            <Text className="text-lg font-bold text-white">Registre rápido com WESIA</Text>
+            <View className="shrink-0">
+              <IconeWesia tamanho={26} />
+            </View>
+            <Text className="shrink text-center text-lg font-bold leading-6 text-white">Registre rápido com WESIA</Text>
           </Pressable>
           <Pressable
             onPress={() => router.push('/painel')}
-            className="flex-row items-center justify-center gap-3 rounded-full border border-borda bg-cartao py-5 active:scale-[0.98] active:bg-fundo"
+            accessibilityRole="button"
+            className="min-h-[64px] flex-row items-center justify-center gap-3 rounded-[32px] border border-borda bg-cartao px-6 py-4 active:scale-[0.98] active:bg-fundo"
           >
-            <Icone nome="pie-chart" tamanho={20} cor="tinta" />
-            <Text className="text-lg font-semibold text-tinta">Visualizar financeiro</Text>
+            <View className="shrink-0">
+              <Icone nome="pie-chart" tamanho={20} cor="tinta" />
+            </View>
+            <Text className="shrink text-center text-lg font-semibold leading-6 text-tinta">Visualizar financeiro</Text>
           </Pressable>
         </View>
       </View>

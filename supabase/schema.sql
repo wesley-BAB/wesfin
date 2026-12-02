@@ -211,3 +211,12 @@ insert into public.robo_respostas (chave, texto, descricao) values
   ('pergunta_categoria', E'A categoria "{categoria}" não existe nas suas categorias.\nDeseja criar a categoria e registrar o lançamento?', 'Pergunta quando a categoria não está cadastrada'),
   ('cancelado', 'Lançamento cancelado.', 'Resposta quando a pessoa diz Não')
 on conflict (chave) do nothing;
+-- WESFIN - migração 006: textos do registro guiado da WESIA (botões tipo → valor → categoria).
+-- Rode no SQL Editor do Supabase. Pode rodar mais de uma vez.
+insert into robo_respostas (chave, texto, descricao) values
+  ('guia_nao_entendi', 'Não consegui entender tudo. Vamos por partes?', 'Registro guiado: quando a mensagem não é entendida'),
+  ('guia_tipo', 'O que você quer registrar?', 'Registro guiado: pergunta do tipo (botões Gasto/Entrada/Investimento)'),
+  ('guia_valor', 'Qual o valor? Digite só o número, ex.: 50 ou 32,90', 'Registro guiado: pergunta do valor'),
+  ('guia_valor_invalido', 'Não entendi o valor. Digite só o número, ex.: 50 ou 32,90', 'Registro guiado: valor digitado não entendido'),
+  ('guia_categoria', 'Em qual categoria? Toque em uma ou digite o nome de uma nova.', 'Registro guiado: pergunta da categoria (botões)')
+on conflict (chave) do nothing;

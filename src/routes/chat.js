@@ -2,16 +2,16 @@ import { Router } from 'express';
 import { db, q } from '../db.js';
 import { intervaloMesAtual } from '../datas.js';
 import { interpretarMensagem, normalizar } from '../services/parser.js';
-import { criarTransacao } from '../services/transacoes.js';
+import { criarTransacao, garantirCategoria } from '../services/transacoes.js';
 import { registrarLog } from '../services/logs.js';
 import { carregarRobo, preencher, significa } from '../services/robo.js';
 import { gerarLancamentos } from '../services/recorrencias.js';
 import * as v from '../validacao.js';
+import { TIPOS } from './transacoes.js';
 
 const router = Router();
 
 const brl = (n) => Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-
 
 async function resumoDoMes(contaId) {
   const { inicio, fim } = intervaloMesAtual();
@@ -65,12 +65,24 @@ async function categoriaDoChat(req, nome, tipo, categorias) {
 // Primeira mensagem e atalhos do chat (também vêm do banco).
 router.get('/inicio', async (req, res) => {
   const { textos } = await carregarRobo();
-  res.json({ boas_vindas: textos.boas_vindas, sugestoes: textos.sugestoes.split('\n').map((s) => s.trim()).filter(Boolean) });
+  res.json({
+    boas_vindas: textos.boas_vindas,
+    sugestoes: textos.sugestoes.split('\n').map((s) => s.trim()).filter(Boolean),
+    guia: {
+      nao_entendi: textos.guia_nao_entendi,
+      tipo: textos.guia_tipo,
+      valor: textos.guia_valor,
+      valor_invalido: textos.guia_valor_invalido,
+      categoria: textos.guia_categoria,
+      cancelado: textos.cancelado,
+    },
+  });
 });
 
 router.post('/', async (req, res) => {
   const robo = await carregarRobo();
   const { vocab, textos } = robo;
+  if (req.body?.guiado) return registrarGuiado(req, res);
   const mensagem = v.texto(req.body?.mensagem, 'a mensagem', { max: 200 });
 
   // Resposta a uma pergunta do robô ("criar a categoria?"): pelo botão (`resposta`)
@@ -93,7 +105,13 @@ router.post('/', async (req, res) => {
 async function registrar(req, res, { vocab, textos }, mensagem, { criarCategoria = false, confirmacao } = {}) {
   const categorias = await q(db.from('categorias').select('id, nome, tipo').eq('usuario_id', req.usuario.id));
   const lido = interpretarMensagem(mensagem, categorias, vocab, textos);
-  if (lido.erro) return res.json({ resposta: `${lido.erro}\n\n${textos.ajuda}`, erro: true, confirmacao });
+  if (lido.erro) {
+    // Não entendeu: o app segue com o registro guiado (botões), perguntando só o que falta.
+    // Sem tipo nem valor não parece um lançamento, então a descrição não é aproveitada.
+    const { tipo, valor, descricao } = lido.parcial;
+    const guia = { tipo, valor, descricao: tipo || valor ? descricao : null };
+    return res.json({ resposta: textos.guia_nao_entendi, guia, confirmacao });
+  }
 
   lido.categoria_id ??= await categoriaPorHistorico(req, lido.descricao, lido.tipo);
 
@@ -109,6 +127,34 @@ async function registrar(req, res, { vocab, textos }, mensagem, { criarCategoria
     ({ id: lido.categoria_id, criada: categoriaCriada } = await categoriaDoChat(req, lido.categoriaSugerida, lido.tipo, categorias));
   }
 
+  await gravar(req, res, lido, { categoriaCriada, confirmacao });
+}
+
+// Registro guiado: tipo, valor e categoria escolhidos nos botões (ou o nome de uma
+// categoria digitado, criada se não existir). Sem descrição, usa o nome da categoria.
+async function registrarGuiado(req, res) {
+  const g = req.body.guiado;
+  const tipo = v.umDe(g.tipo, TIPOS, 'Tipo');
+  const valor = v.dinheiro(g.valor);
+  let categoria;
+  let categoriaCriada = false;
+  if (g.categoria_id) {
+    const id = v.id(g.categoria_id, 'categoria');
+    await garantirCategoria(req, id);
+    categoria = await q(db.from('categorias').select('id, nome').eq('id', id).single());
+  } else {
+    const nome = v.texto(g.categoria_nome, 'a categoria', { max: 40 });
+    const categorias = await q(db.from('categorias').select('id, nome, tipo').eq('usuario_id', req.usuario.id));
+    const r = await categoriaDoChat(req, nome, tipo, categorias);
+    categoria = { id: r.id, nome: categorias.find((c) => c.id === r.id)?.nome ?? nome };
+    categoriaCriada = r.criada;
+  }
+  const descricao = typeof g.descricao === 'string' && g.descricao.trim() ? v.texto(g.descricao, 'a descrição') : categoria.nome;
+  const lido = { tipo, valor, descricao, categoria_id: categoria.id, recorrencia: 'unica', status: 'pago', diasAtras: 0 };
+  await gravar(req, res, lido, { categoriaCriada });
+}
+
+async function gravar(req, res, lido, { categoriaCriada = false, confirmacao } = {}) {
   const data = new Date(Date.now() - lido.diasAtras * 86_400_000);
   const transacao = await criarTransacao(req, { ...lido, data }, 'chat');
 

@@ -3,7 +3,7 @@ import { db, HttpError } from '../db.js';
 import { registrarLog } from '../services/logs.js';
 import { normalizar } from '../services/parser.js';
 import { SIGNIFICADOS, limparCacheRobo } from '../services/robo.js';
-import { TEXTOS_PADRAO } from '../services/robo-padrao.js';
+import { DESCRICOES_PADRAO, TEXTOS_PADRAO } from '../services/robo-padrao.js';
 import * as v from '../validacao.js';
 
 // Treinamento da WESIA pelo /admin: vocabulário (robo_palavras) e textos (robo_respostas).
@@ -34,7 +34,11 @@ router.get('/', async (req, res) => {
     consulta(db.from('robo_palavras').select('id, significado, palavra, ativo, criado_em').order('significado').order('palavra')),
     consulta(db.from('robo_respostas').select('chave, texto, descricao, atualizado_em').order('chave')),
   ]);
-  res.json({ significados: SIGNIFICADOS, palavras, respostas });
+  // Textos que ainda não estão na tabela aparecem com o padrão (salvar cria a linha).
+  const faltando = Object.keys(TEXTOS_PADRAO)
+    .filter((chave) => !respostas.some((r) => r.chave === chave))
+    .map((chave) => ({ chave, texto: TEXTOS_PADRAO[chave], descricao: DESCRICOES_PADRAO[chave] ?? null, atualizado_em: null }));
+  res.json({ significados: SIGNIFICADOS, palavras, respostas: [...respostas, ...faltando] });
 });
 
 router.post('/palavras', async (req, res) => {
@@ -70,7 +74,10 @@ router.patch('/respostas/:chave', async (req, res) => {
   const chave = v.umDe(req.params.chave, Object.keys(TEXTOS_PADRAO), 'Resposta');
   const texto = req.body?.restaurar ? TEXTOS_PADRAO[chave] : v.texto(req.body?.texto, 'o texto', { max: 2000 });
   const salva = await consulta(
-    db.from('robo_respostas').upsert({ chave, texto, atualizado_em: new Date().toISOString() }).select().single(),
+    db.from('robo_respostas')
+      .upsert({ chave, texto, descricao: DESCRICOES_PADRAO[chave], atualizado_em: new Date().toISOString() }, { defaultToNull: false })
+      .select()
+      .single(),
   );
   await alterou(req, 'alterar_resposta', { chave });
   res.json(salva);

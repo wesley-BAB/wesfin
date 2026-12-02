@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Animated, Easing, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../contexto/AppContexto';
 import { api } from '../lib/api';
-import { hora } from '../lib/formato';
+import { TIPOS, hora } from '../lib/formato';
 import { useCores } from '../lib/tema';
 import { useDitado } from '../lib/voz';
 import { AvatarWesia, NOME_WESIA } from './Wesia';
@@ -11,35 +11,95 @@ import { Icone } from './ui';
 
 // Usado só se a API não responder; o texto oficial vem do banco (robo_respostas).
 const INICIO_PADRAO = {
-  boas_vindas: 'Olá! Eu sou a WESIA.\nEscreva o lançamento como uma mensagem.\nSempre tipo + descrição + valor.\nEx.: "Saida Futebol 50".',
+  boas_vindas: 'Olá! Eu sou a WESIA.\nEscreva o lançamento como uma mensagem, ex.: "Saida Futebol 50", ou use os botões.',
   sugestoes: ['Saida Futebol 50', 'Entrada Salário 3500', 'saldo'],
+  guia: {
+    nao_entendi: 'Não consegui entender tudo. Vamos por partes?',
+    tipo: 'O que você quer registrar?',
+    valor: 'Qual o valor? Digite só o número, ex.: 50 ou 32,90',
+    valor_invalido: 'Não entendi o valor. Digite só o número, ex.: 50 ou 32,90',
+    categoria: 'Em qual categoria? Toque em uma ou digite o nome de uma nova.',
+    cancelado: 'Lançamento cancelado.',
+  },
 };
+
+// Opções do registro guiado (o valor é o tipo gravado no banco).
+const TIPOS_GUIA = [
+  { valor: 'saida', rotulo: 'Gasto', icone: TIPOS.saida.icone, cor: TIPOS.saida.cor },
+  { valor: 'entrada', rotulo: 'Entrada', icone: TIPOS.entrada.icone, cor: TIPOS.entrada.cor },
+  { valor: 'investimento', rotulo: 'Investimento', icone: TIPOS.investimento.icone, cor: TIPOS.investimento.cor },
+];
+const PALAVRAS_TIPO = { gasto: 'saida', saida: 'saida', despesa: 'saida', entrada: 'entrada', receita: 'entrada', investimento: 'investimento' };
+const PALAVRAS_CANCELAR = ['cancelar', 'cancela', 'nao', 'sair'];
+
+const normalizar = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim().replace(/[.!]+$/, '');
+
+// "50", "32,90", "R$ 1.200,50", "50 reais" -> número; senão null.
+function lerValor(texto) {
+  let s = normalizar(texto).replace(/^r\$\s*/, '').replace(/\s*(reais|real)$/, '');
+  if (/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^\d+,\d{1,2}$/.test(s)) s = s.replace(',', '.');
+  else if (!/^\d+(\.\d{1,2})?$/.test(s)) return null;
+  const n = Number(s);
+  return n > 0 ? n : null;
+}
+
+// Celular (ou tablet): o teclado só abre quando a pessoa precisa digitar.
+const TOQUE = Platform.OS !== 'web' || (typeof window !== 'undefined' && Boolean(window.matchMedia?.('(pointer: coarse)').matches));
+
+// No navegador do celular o teclado não encolhe a página (iOS): acompanha a área
+// realmente visível para o campo e a última mensagem não ficarem escondidos.
+function useAreaVisivel() {
+  const [area, setArea] = useState(null);
+  useEffect(() => {
+    const vv = Platform.OS === 'web' && typeof window !== 'undefined' ? window.visualViewport : null;
+    if (!vv) return undefined;
+    const medir = () => setArea({ altura: vv.height, topo: vv.offsetTop });
+    medir();
+    vv.addEventListener('resize', medir);
+    vv.addEventListener('scroll', medir);
+    return () => {
+      vv.removeEventListener('resize', medir);
+      vv.removeEventListener('scroll', medir);
+    };
+  }, []);
+  return area;
+}
 
 let proximoId = 1;
 const mensagem = (texto, autor, extra = {}) => ({ id: proximoId++, texto, autor, hora: new Date(), ...extra });
 
 // Lançamento rápido em formato de conversa (estilo mensageiro).
 export function Chat() {
-  const { chatAberto, setChatAberto, conta, atualizarDados, carregarCategorias } = useApp();
+  const { chatAberto, setChatAberto, conta, categorias, atualizarDados, carregarCategorias } = useApp();
   const [mensagens, setMensagens] = useState([]);
-  const [sugestoes, setSugestoes] = useState([]);
+  const [inicio, setInicio] = useState(INICIO_PADRAO);
   const [texto, setTexto] = useState('');
   const [enviando, setEnviando] = useState(false);
   const rolagem = useRef(null);
   const campo = useRef(null);
+  const porTeclado = useRef(false); // a última resposta foi digitada (o teclado já está aberto)
   const insets = useSafeAreaInsets();
   const cores = useCores();
+  const { width } = useWindowDimensions();
+  const area = useAreaVisivel();
+  const telaPequena = width < 640;
 
-  // Devolve o cursor ao campo sempre que é a vez da pessoa digitar.
-  const focar = () => setTimeout(() => campo.current?.focus(), 60);
+  // Cursor no campo quando é a vez de digitar. No celular só se for preciso (valor)
+  // ou se a pessoa já estava digitando, para o teclado não cobrir a conversa.
+  const focar = (precisa = false) => {
+    if (!TOQUE || precisa || porTeclado.current) setTimeout(() => campo.current?.focus(), 60);
+  };
 
   useEffect(() => {
     if (!conta) return;
     api('/chat/inicio')
       .catch(() => INICIO_PADRAO)
       .then((r) => {
-        setMensagens([mensagem(r.boas_vindas, 'bot')]);
-        setSugestoes(r.sugestoes);
+        const textos = { ...INICIO_PADRAO, ...r, guia: { ...INICIO_PADRAO.guia, ...r.guia } };
+        setInicio(textos);
+        // Já abre com as opções do registro guiado.
+        setMensagens([mensagem(textos.boas_vindas, 'bot'), mensagem(textos.guia.tipo, 'bot', { guia: { etapa: 'tipo', dados: {} } })]);
       });
   }, [conta?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -51,14 +111,34 @@ export function Chat() {
   });
 
   useEffect(() => {
-    if (chatAberto) focar();
-    else voz.cancelar();
+    if (chatAberto) {
+      porTeclado.current = false;
+      focar();
+    } else voz.cancelar();
   }, [chatAberto]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Pergunta do robô ainda sem resposta (só a última vale).
-  const pendente = [...mensagens].reverse().find((m) => m.pergunta && !m.resposta);
+  // Pergunta do robô ainda sem resposta (sim/não ou etapa do guia). Só a última vale.
+  const pendente = [...mensagens].reverse().find((m) => (m.pergunta || m.guia) && !m.resposta);
+  const etapa = pendente?.guia?.etapa;
 
   const marcar = (id, resposta) => setMensagens((lista) => lista.map((x) => (x.id === id ? { ...x, resposta } : x)));
+  const dizer = (textoBot, extra) => setMensagens((m) => [...m, mensagem(textoBot, 'bot', extra)]);
+
+  // Próxima pergunta do guia: tipo -> valor -> categoria.
+  function perguntar(dados) {
+    const proxima = !dados.tipo ? 'tipo' : !dados.valor ? 'valor' : 'categoria';
+    dizer(inicio.guia[proxima], { guia: { etapa: proxima, dados } });
+    if (proxima === 'valor') focar(true);
+  }
+
+  function avancar(guia, resposta) {
+    const dados = { ...guia.dados };
+    if (guia.etapa === 'tipo') dados.tipo = resposta;
+    else if (guia.etapa === 'valor') dados.valor = resposta;
+    else return conversar({ guiado: { ...dados, ...resposta } });
+    perguntar(dados);
+    return undefined;
+  }
 
   async function conversar(corpo, pergunta) {
     setEnviando(true);
@@ -67,41 +147,108 @@ export function Chat() {
       // Respondeu a pergunta com sim/não aceito? Senão ela fica encerrada e os botões somem de ação.
       if (pergunta) marcar(pergunta.id, r.confirmacao ?? 'encerrada');
       const extra = r.pergunta ? { pergunta: r.pergunta, original: corpo.mensagem } : {};
-      setMensagens((m) => [...m, mensagem(r.resposta, 'bot', { erro: r.erro, transacao: r.transacao, ...extra })]);
+      dizer(r.resposta, { erro: r.erro, transacao: r.transacao, ...extra });
+      if (r.guia) perguntar(r.guia); // não entendeu: segue perguntando só o que falta
       if (r.transacao) {
         atualizarDados();
         if (r.categoriaCriada) carregarCategorias();
       }
     } catch (e) {
       if (pergunta) marcar(pergunta.id, null); // falhou: a pergunta continua valendo
-      setMensagens((m) => [...m, mensagem(e.message, 'bot', { erro: true })]);
+      dizer(e.message, { erro: true });
     } finally {
       setEnviando(false);
       focar();
     }
   }
 
-  // Texto digitado: se há pergunta pendente, vai junto para o robô decidir se é sim/não.
+  // Resposta digitada a uma etapa do guia. Devolve false se não for resposta (vira mensagem nova).
+  function responderGuia(m, msg) {
+    const { etapa: qual, dados } = m.guia;
+    const n = normalizar(msg);
+    if (PALAVRAS_CANCELAR.includes(n)) {
+      marcar(m.id, 'cancelada');
+      dizer(inicio.guia.cancelado);
+      return true;
+    }
+    if (qual === 'tipo' && PALAVRAS_TIPO[n]) {
+      marcar(m.id, PALAVRAS_TIPO[n]);
+      avancar(m.guia, PALAVRAS_TIPO[n]);
+      return true;
+    }
+    if (qual === 'valor') {
+      const valor = lerValor(msg);
+      if (valor) {
+        marcar(m.id, 'respondida');
+        avancar(m.guia, valor);
+        return true;
+      }
+      if (!/[a-z]/.test(n)) {
+        marcar(m.id, 'encerrada');
+        dizer(inicio.guia.valor_invalido, { guia: m.guia });
+        focar(true);
+        return true;
+      }
+    }
+    if (qual === 'categoria') {
+      const existente = categorias.find((c) => (c.tipo === dados.tipo || c.tipo === 'ambos') && normalizar(c.nome) === n);
+      marcar(m.id, existente?.id ?? 'respondida');
+      avancar(m.guia, existente ? { categoria_id: existente.id } : { categoria_nome: msg });
+      return true;
+    }
+    return false;
+  }
+
+  // Texto digitado (ou falado): responde a pergunta pendente ou vai como mensagem nova.
   async function enviar(conteudo = texto, extra = {}) {
     const msg = conteudo.trim();
     if (!msg || enviando) return;
+    porTeclado.current = !extra.voz;
     setTexto('');
     setMensagens((m) => [...m, mensagem(msg, 'eu', extra)]);
-    if (pendente) {
+    if (pendente?.pergunta) {
       marcar(pendente.id, 'respondendo');
       await conversar({ mensagem: msg, confirmando: pendente.original }, pendente);
-    } else {
-      await conversar({ mensagem: msg });
+      return;
     }
+    if (pendente?.guia) {
+      if (responderGuia(pendente, msg)) return;
+      marcar(pendente.id, 'encerrada');
+    }
+    await conversar({ mensagem: msg });
   }
 
   // Botões Sim / Não
   async function responder(m, sim) {
     if (m.resposta || enviando) return;
+    porTeclado.current = false;
     marcar(m.id, 'respondendo');
     setMensagens((lista) => [...lista, mensagem(sim ? 'Sim' : 'Não', 'eu')]);
     await conversar({ mensagem: sim ? 'Sim' : 'Não', confirmando: m.original, resposta: sim }, m);
   }
+
+  // Botões do guia (tipo ou categoria)
+  function escolher(m, opcao) {
+    if (m.resposta || enviando) return;
+    porTeclado.current = false;
+    marcar(m.id, opcao.valor);
+    setMensagens((lista) => [...lista, mensagem(opcao.rotulo, 'eu')]);
+    avancar(m.guia, m.guia.etapa === 'categoria' ? { categoria_id: opcao.valor } : opcao.valor);
+  }
+
+  function cancelarGuia(m) {
+    if (m.resposta || enviando) return;
+    marcar(m.id, 'cancelada');
+    dizer(inicio.guia.cancelado);
+  }
+
+  const opcoesDoGuia = (m) => {
+    if (m.guia.etapa === 'tipo') return TIPOS_GUIA;
+    if (m.guia.etapa === 'valor') return [];
+    return categorias
+      .filter((c) => c.tipo === m.guia.dados.tipo || c.tipo === 'ambos')
+      .map((c) => ({ valor: c.id, rotulo: c.nome, cor: c.cor }));
+  };
 
   async function desfazer(id, transacaoId) {
     try {
@@ -109,17 +256,34 @@ export function Chat() {
       setMensagens((m) => m.map((x) => (x.id === id ? { ...x, desfeito: true } : x)));
       atualizarDados();
     } catch (e) {
-      setMensagens((m) => [...m, mensagem(e.message, 'bot', { erro: true })]);
+      dizer(e.message, { erro: true });
     }
     focar();
   }
 
+  const placeholder = voz.ouvindo
+    ? 'Fale agora… ex.: gasto Monster 50'
+    : pendente?.pergunta
+      ? 'Responda Sim ou Não'
+      : etapa === 'valor'
+        ? 'Digite o valor, ex.: 50'
+        : etapa === 'categoria'
+          ? 'Ou digite uma categoria nova'
+          : 'Ex.: Saida Futebol 50';
+
+  // Celular no navegador: ocupa só a área visível (acima do teclado).
+  const estiloArea = telaPequena && area ? { position: 'absolute', left: 0, right: 0, top: area.topo, height: area.altura } : null;
+  useEffect(() => {
+    rolagem.current?.scrollToEnd({ animated: false });
+  }, [area?.altura]);
+
   return (
     <Modal visible={chatAberto} transparent animationType="slide" onRequestClose={() => setChatAberto(false)}>
-      <View className="flex-1 items-end justify-end bg-black/30 sm:p-6">
+      <View className="flex-1 items-end justify-end bg-black/30 sm:items-center sm:justify-center sm:p-6">
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          className="h-full w-full overflow-hidden bg-zap-fundo sm:h-[600px] sm:w-[400px] sm:rounded-3xl sm:shadow-2xl"
+          className="h-full w-full overflow-hidden bg-zap-fundo sm:h-[88%] sm:max-h-[860px] sm:w-[92%] sm:max-w-[920px] sm:rounded-3xl sm:shadow-2xl"
+          style={estiloArea}
         >
           <View className="flex-row items-center gap-3 bg-zap-escuro px-4 pb-3" style={{ paddingTop: Math.max(insets.top, 12) }}>
             <AvatarWesia tamanho={40} />
@@ -129,7 +293,6 @@ export function Chat() {
                 <Text className="text-xs italic text-white/90">digitando…</Text>
               ) : (
                 <Text className="text-xs text-white/90">online · {conta?.nome}</Text>
-
               )}
             </View>
             <Pressable onPress={() => setChatAberto(false)} className="h-9 w-9 items-center justify-center rounded-full active:bg-white/20">
@@ -140,14 +303,14 @@ export function Chat() {
           <ScrollView
             ref={rolagem}
             className="flex-1"
-            contentContainerClassName="gap-1.5 px-3 py-4"
+            contentContainerClassName="gap-1.5 px-3 py-4 sm:px-8 sm:py-6"
             keyboardShouldPersistTaps="handled"
             onContentSizeChange={() => rolagem.current?.scrollToEnd({ animated: true })}
           >
             {mensagens.map((m) => (
               <View
                 key={m.id}
-                className={`max-w-[85%] rounded-2xl px-3 pb-1.5 pt-2 shadow-sm ${m.autor === 'eu' ? 'self-end rounded-tr-sm bg-zap-bolha' : 'self-start rounded-tl-sm bg-cartao'} ${m.erro ? 'border-l-4 border-saida' : ''}`}
+                className={`max-w-[85%] rounded-2xl sm:max-w-[70%] px-3 pb-1.5 pt-2 shadow-sm ${m.autor === 'eu' ? 'self-end rounded-tr-sm bg-zap-bolha' : 'self-start rounded-tl-sm bg-cartao'} ${m.erro ? 'border-l-4 border-saida' : ''}`}
               >
                 <Text className="text-[15px] leading-5 text-tinta">{m.texto}</Text>
                 {m.transacao ? (
@@ -156,6 +319,7 @@ export function Chat() {
                   </Pressable>
                 ) : null}
                 {m.pergunta ? <BotoesPergunta m={m} aoResponder={responder} /> : null}
+                {m.guia ? <OpcoesGuia m={m} opcoes={opcoesDoGuia(m)} aoEscolher={escolher} aoCancelar={cancelarGuia} /> : null}
                 <View className="mt-0.5 flex-row items-center gap-1 self-end">
                   {m.voz ? <Icone nome="mic" tamanho={10} cor="mudo" /> : null}
                   <Text className="text-[10px] text-tinta-mudo">{hora(m.hora)}</Text>
@@ -163,9 +327,10 @@ export function Chat() {
               </View>
             ))}
             {enviando ? <Digitando /> : null}
-            {mensagens.length === 1 ? (
+            {/* Exemplos para digitar: só no computador, para não ocupar a tela do celular */}
+            {mensagens.length === 2 && !TOQUE && !telaPequena ? (
               <View className="mt-2 flex-row flex-wrap gap-1.5">
-                {sugestoes.map((s) => (
+                {inicio.sugestoes.map((s) => (
                   <Pressable key={s} onPress={() => { setTexto(s); focar(); }} className="rounded-full border border-borda bg-cartao px-3 py-1.5">
                     <Text className="text-xs text-tinta-2">{s}</Text>
                   </Pressable>
@@ -175,7 +340,7 @@ export function Chat() {
           </ScrollView>
 
           {voz.ouvindo ? <Ouvindo aoCancelar={voz.cancelar} /> : null}
-          <View className="flex-row items-center gap-2 px-2 pt-2" style={{ paddingBottom: Math.max(insets.bottom, 8) }}>
+          <View className="flex-row items-center gap-2 px-2 pt-2 sm:px-6" style={{ paddingBottom: Math.max(insets.bottom, 8) }}>
             <TextInput
               ref={campo}
               value={texto}
@@ -183,9 +348,9 @@ export function Chat() {
               onSubmitEditing={() => enviar()}
               blurOnSubmit={false}
               editable={!voz.ouvindo}
-              placeholder={voz.ouvindo ? 'Fale agora… ex.: gasto Monster 50' : pendente ? 'Responda Sim ou Não' : 'Ex.: Saida Futebol 50'}
+              placeholder={placeholder}
               placeholderTextColor={cores.mudo}
-              autoFocus
+              inputMode={etapa === 'valor' ? 'decimal' : 'text'}
               returnKeyType="send"
               maxLength={200}
               className="flex-1 rounded-full bg-cartao px-4 py-3 text-[15px] text-tinta"
@@ -247,6 +412,45 @@ function BotoesPergunta({ m, aoResponder }) {
         </Pressable>
       </View>
       {m.resposta === 'encerrada' ? <Text className="text-[11px] text-tinta-mudo">Pergunta encerrada</Text> : null}
+    </View>
+  );
+}
+
+// Botões do registro guiado (tipo ou categoria). Depois de respondido ficam inativos,
+// com a opção escolhida destacada.
+function OpcoesGuia({ m, opcoes, aoEscolher, aoCancelar }) {
+  const ativo = !m.resposta;
+  const temDados = Object.values(m.guia.dados).some(Boolean);
+  return (
+    <View className="gap-1.5 pb-1 pt-2.5">
+      {opcoes.length ? (
+        <View className="flex-row flex-wrap gap-2">
+          {opcoes.map((o) => {
+            const escolhido = m.resposta === o.valor;
+            return (
+              <Pressable
+                key={o.valor}
+                disabled={!ativo}
+                onPress={() => aoEscolher(m, o)}
+                className={`flex-row items-center gap-1.5 rounded-full border px-3.5 py-2 ${escolhido ? 'border-marca bg-marca' : 'border-borda bg-cartao active:bg-fundo'} ${ativo || escolhido ? '' : 'opacity-50'}`}
+              >
+                {o.icone ? (
+                  <Icone nome={o.icone} tamanho={15} cor={escolhido ? '#ffffff' : o.cor} />
+                ) : (
+                  <View className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: o.cor ?? '#898781' }} />
+                )}
+                <Text className={`text-sm font-semibold ${escolhido ? 'text-white' : 'text-tinta'}`}>{o.rotulo}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
+      {ativo && (temDados || m.guia.etapa !== 'tipo') ? (
+        <Pressable onPress={() => aoCancelar(m)} className="self-start py-1">
+          <Text className="text-xs font-semibold text-tinta-mudo">Cancelar</Text>
+        </Pressable>
+      ) : null}
+      {m.resposta === 'encerrada' && opcoes.length ? <Text className="text-[11px] text-tinta-mudo">Pergunta encerrada</Text> : null}
     </View>
   );
 }

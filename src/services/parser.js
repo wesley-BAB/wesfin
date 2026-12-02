@@ -121,14 +121,21 @@ export function interpretarMensagem(texto, categorias = [], vocab = VOCABULARIO_
   if (!tipo) faltando.push(textos.faltou_tipo);
   if (!palavras.length) faltando.push(textos.faltou_descricao);
   if (!valor || valor <= 0) faltando.push(textos.faltou_valor);
+  const maiuscula = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   if (faltando.length) {
     const itens = faltando.length > 1 ? `${faltando.slice(0, -1).join(', ')} e ${faltando.at(-1)}` : faltando[0];
-    return { erro: textos.faltou.replace('{itens}', itens) };
+    // `parcial`: o que deu para entender, para a WESIA perguntar só o que falta.
+    const parcial = {
+      tipo,
+      valor: valor > 0 ? Math.round(valor * 100) / 100 : null,
+      descricao: palavras.length ? maiuscula(palavras.join(' ').slice(0, 120)) : null,
+    };
+    return { erro: textos.faltou.replace('{itens}', itens), parcial };
   }
 
   let descricao = palavras.join(' ').slice(0, 120);
   const categoria = acharCategoria(palavras, descricao, tipo, categorias, tag);
-  descricao = descricao.charAt(0).toUpperCase() + descricao.slice(1);
+  descricao = maiuscula(descricao);
 
   // Sem categoria cadastrada que bata: sugere a #tag ou a primeira palavra da descrição
   let categoriaSugerida = null;

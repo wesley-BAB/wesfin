@@ -106,3 +106,9 @@ test('lerValor', () => {
   assert.equal(lerValor('50.5'), 50.5);
   assert.equal(lerValor('abc'), null);
 });
+
+test('sem entender, devolve o que deu para ler (registro guiado)', () => {
+  assert.deepEqual(interpretarMensagem('monster 50', categorias).parcial, { tipo: null, valor: 50, descricao: 'Monster' });
+  assert.deepEqual(interpretarMensagem('saida 10', categorias).parcial, { tipo: 'saida', valor: 10, descricao: null });
+  assert.deepEqual(interpretarMensagem('gasto monster', categorias).parcial, { tipo: 'saida', valor: null, descricao: 'Monster' });
+});

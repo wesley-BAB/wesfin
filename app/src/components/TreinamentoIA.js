@@ -225,7 +225,7 @@ function Respostas({ dados, recarregar, avisar }) {
           <View className="flex-row flex-wrap items-start justify-between gap-2">
             <View className="min-w-[200px] flex-1">
               <Text className="font-semibold text-tinta">{r.descricao ?? r.chave}</Text>
-              <Text className="text-xs text-tinta-mudo">{r.chave} · alterado em {dataHora(r.atualizado_em)}</Text>
+              <Text className="text-xs text-tinta-mudo">{r.chave} · {r.atualizado_em ? `alterado em ${dataHora(r.atualizado_em)}` : 'texto padrão'}</Text>
             </View>
             <View className="flex-row gap-2">
               <BotaoMini titulo="Alterar" icone="edit-2" onPress={() => setEditando(r)} />

@@ -7,6 +7,13 @@ import { HostConfirmacao } from '../components/Confirmacao';
 import { AppProvider, useApp } from '../contexto/AppContexto';
 import { useCores } from '../lib/tema';
 
+// Web: página em português e sem tradução automática do navegador (no build isso já
+// vem no index.html, ver scripts/ajustar-html.mjs; aqui cobre o `expo start`).
+if (typeof document !== 'undefined') {
+  document.documentElement.lang = 'pt-BR';
+  document.documentElement.setAttribute('translate', 'no');
+}
+
 function Aviso() {
   const { aviso } = useApp();
   if (!aviso) return null;

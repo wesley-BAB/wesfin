@@ -36,4 +36,19 @@ export const TEXTOS_PADRAO = {
   faltou_valor: 'o valor',
   pergunta_categoria: 'A categoria "{categoria}" não existe nas suas categorias.\nDeseja criar a categoria e registrar o lançamento?',
   cancelado: 'Lançamento cancelado.',
+  // Registro guiado (botões): quando a mensagem não é entendida e ao abrir o chat.
+  guia_nao_entendi: 'Não consegui entender tudo. Vamos por partes?',
+  guia_tipo: 'O que você quer registrar?',
+  guia_valor: 'Qual o valor? Digite só o número, ex.: 50 ou 32,90',
+  guia_valor_invalido: 'Não entendi o valor. Digite só o número, ex.: 50 ou 32,90',
+  guia_categoria: 'Em qual categoria? Toque em uma ou digite o nome de uma nova.',
+};
+
+// Descrição de cada texto, mostrada no /admin (a mesma da migração).
+export const DESCRICOES_PADRAO = {
+  guia_nao_entendi: 'Registro guiado: quando a mensagem não é entendida',
+  guia_tipo: 'Registro guiado: pergunta do tipo (botões Gasto/Entrada/Investimento)',
+  guia_valor: 'Registro guiado: pergunta do valor',
+  guia_valor_invalido: 'Registro guiado: valor digitado não entendido',
+  guia_categoria: 'Registro guiado: pergunta da categoria (botões)',
 };
