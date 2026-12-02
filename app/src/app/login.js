@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BotaoGoogle } from '../components/BotaoGoogle';
-import { Marca, NomeMarca } from '../components/Marca';
+import { MarcaAnimada } from '../components/Marca';
 import { useApp } from '../contexto/AppContexto';
 
 export default function Login() {
@@ -28,8 +28,7 @@ export default function Login() {
   return (
     <SafeAreaView className="flex-1 items-center justify-center bg-fundo px-6">
       <View className="w-full max-w-[360px] items-center gap-3">
-        <Marca altura={80} />
-        <View className="mt-4"><NomeMarca tamanho={32} /></View>
+        <MarcaAnimada altura={80} />
         <Text className="text-center text-base text-tinta-2">Entradas, saídas e investimentos,{'\n'}simples assim.</Text>
         <View className="mt-8 w-full items-center gap-3">
           {entrando ? <ActivityIndicator color="#1f7d3b" /> : <BotaoGoogle aoReceberToken={aoReceberToken} aoErro={setErro} />}
