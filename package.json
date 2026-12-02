@@ -9,7 +9,7 @@
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "app": "npm --prefix app run web",
-    "build": "npm --prefix app run build:web",
+    "build": "npm --prefix app run build:web && node scripts/cabecalhos-netlify.mjs",
     "test": "node --test \"test/**/*.test.js\""
   },
   "engines": {

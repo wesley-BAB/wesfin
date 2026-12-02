@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import api from './app.js';
 import { config } from './config.js';
+import { CABECALHOS_SITE } from './seguranca.js';
 
 // Servidor local: a API + o build web do app na mesma origem.
 const raiz = path.dirname(fileURLToPath(import.meta.url));
@@ -15,6 +16,10 @@ app.use(api);
 // Frontend: build web do app Expo (cd app && npm run build:web).
 const web = path.join(raiz, '..', 'app', 'dist');
 if (existsSync(web)) {
+  app.use((req, res, next) => {
+    res.set(CABECALHOS_SITE);
+    next();
+  });
   app.use(express.static(web, { extensions: ['html'] }));
   app.get(/^(?!\/api\/).*/, (req, res) => res.sendFile(path.join(web, 'index.html')));
 }

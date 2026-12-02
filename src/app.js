@@ -9,6 +9,7 @@ import recorrenciasRoutes from './routes/recorrencias.js';
 import chatRoutes from './routes/chat.js';
 import logsRoutes from './routes/logs.js';
 import adminRoutes from './routes/admin.js';
+import { CABECALHOS_API } from './seguranca.js';
 
 // A API em si. Roda local por src/server.js e no Netlify por netlify/functions/api.mjs.
 const app = express();
@@ -16,12 +17,8 @@ const app = express();
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
 
-app.use((req, res, next) => {
-  res.set({
-    'X-Content-Type-Options': 'nosniff',
-    'Referrer-Policy': 'same-origin',
-    'X-Frame-Options': 'DENY',
-  });
+app.use('/api', (req, res, next) => {
+  res.set(CABECALHOS_API);
   next();
 });
 
