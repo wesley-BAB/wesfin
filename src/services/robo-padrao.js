@@ -42,6 +42,7 @@ export const TEXTOS_PADRAO = {
   guia_valor: 'Qual o valor? Digite só o número, ex.: 50 ou 32,90',
   guia_valor_invalido: 'Não entendi o valor. Digite só o número, ex.: 50 ou 32,90',
   guia_categoria: 'Em qual categoria? Toque em uma ou digite o nome de uma nova.',
+  guia_fim: 'Quer fazer outro lançamento?',
 };
 
 // Descrição de cada texto, mostrada no /admin (a mesma da migração).
@@ -51,4 +52,5 @@ export const DESCRICOES_PADRAO = {
   guia_valor: 'Registro guiado: pergunta do valor',
   guia_valor_invalido: 'Registro guiado: valor digitado não entendido',
   guia_categoria: 'Registro guiado: pergunta da categoria (botões)',
+  guia_fim: 'Depois de registrar: botões Novo lançamento / Encerrar',
 };

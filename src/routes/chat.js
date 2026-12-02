@@ -75,6 +75,7 @@ router.get('/inicio', async (req, res) => {
       valor_invalido: textos.guia_valor_invalido,
       categoria: textos.guia_categoria,
       cancelado: textos.cancelado,
+      fim: textos.guia_fim,
     },
   });
 });

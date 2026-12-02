@@ -8,7 +8,7 @@ import { Icone } from './ui';
 
 export const MENU = [
   { rota: '/', titulo: 'Início', icone: 'home' },
-  { rota: '/painel', titulo: 'Financeiro', icone: 'credit-card' },
+  { rota: '/painel', titulo: 'Registros', icone: 'mci:swap-vertical' },
   { rota: '/graficos', titulo: 'Gráficos', icone: 'bar-chart-2' },
   { rota: '/fixas', titulo: 'Contas mensais', icone: 'repeat' },
   { rota: '/categorias', titulo: 'Minhas categorias', icone: 'tag' },
@@ -17,12 +17,18 @@ export const MENU = [
 ];
 
 
+// Foto do Google; se não houver (ou não carregar), a inicial do nome.
 export function Avatar({ usuario, tamanho = 30 }) {
+  const [falhou, setFalhou] = useState(false);
   const estilo = { width: tamanho, height: tamanho, borderRadius: tamanho / 2 };
-  if (usuario?.foto_url) return <Image source={{ uri: usuario.foto_url }} style={estilo} />;
+  if (usuario?.foto_url && !falhou) {
+    return <Image source={{ uri: usuario.foto_url }} style={estilo} referrerPolicy="no-referrer" onError={() => setFalhou(true)} />;
+  }
   return (
     <View className="items-center justify-center bg-marca-claro" style={estilo}>
-      <Text className="font-bold text-marca-texto">{(usuario?.nome || usuario?.email || '?').charAt(0).toUpperCase()}</Text>
+      <Text className="font-bold text-marca-texto" style={{ fontSize: tamanho * 0.42 }}>
+        {(usuario?.nome || usuario?.email || '?').charAt(0).toUpperCase()}
+      </Text>
     </View>
   );
 }

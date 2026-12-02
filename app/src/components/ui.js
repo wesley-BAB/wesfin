@@ -1,13 +1,17 @@
 import Feather from '@expo/vector-icons/Feather';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useCores } from '../lib/tema';
 import { HostConfirmacao } from './Confirmacao';
 
 // `cor` aceita um nome do tema (tinta2, saida, ...) ou um hexadecimal fixo.
+// `nome` é do Feather; com prefixo "mci:" vem do MaterialCommunityIcons (ex.: "mci:swap-vertical").
 export function Icone({ nome, tamanho = 18, cor = 'tinta2' }) {
   const cores = useCores();
-  return <Feather name={nome} size={tamanho} color={cores[cor] ?? cor} />;
+  const cor_ = cores[cor] ?? cor;
+  if (nome.startsWith('mci:')) return <MaterialCommunityIcons name={nome.slice(4)} size={tamanho + 2} color={cor_} />;
+  return <Feather name={nome} size={tamanho} color={cor_} />;
 }
 
 const VARIANTES = {

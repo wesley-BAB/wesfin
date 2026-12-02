@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NomeMarca, Selo } from '../../components/Marca';
-import { MenuSuspenso } from '../../components/Topo';
+import { Avatar, MenuSuspenso } from '../../components/Topo';
 import { IconeWesia } from '../../components/Wesia';
 import { Icone } from '../../components/ui';
 import { useApp } from '../../contexto/AppContexto';
@@ -48,9 +48,9 @@ export default function Inicio() {
             <Pressable
               onPress={() => setMenu(true)}
               accessibilityLabel="Abrir menu"
-              className="h-10 w-10 items-center justify-center rounded-full border-2 border-white active:bg-white/20"
+              className="h-11 w-11 items-center justify-center rounded-full border-2 border-white active:opacity-80"
             >
-              <Icone nome="user" tamanho={20} cor="#ffffff" />
+              <Avatar usuario={usuario} tamanho={38} />
             </Pressable>
             <View className="flex-row items-center gap-2">
               <Selo tamanho={30} />
@@ -123,9 +123,9 @@ export default function Inicio() {
             className="min-h-[64px] flex-row items-center justify-center gap-3 rounded-[32px] border border-borda bg-cartao px-6 py-4 active:scale-[0.98] active:bg-fundo"
           >
             <View className="shrink-0">
-              <Icone nome="pie-chart" tamanho={20} cor="tinta" />
+              <Icone nome="mci:swap-vertical" tamanho={22} cor="tinta" />
             </View>
-            <Text className="shrink text-center text-lg font-semibold leading-6 text-tinta">Visualizar financeiro</Text>
+            <Text className="shrink text-center text-lg font-semibold leading-6 text-tinta">Registros</Text>
           </Pressable>
         </View>
       </View>

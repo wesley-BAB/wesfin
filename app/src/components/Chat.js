@@ -20,8 +20,15 @@ const INICIO_PADRAO = {
     valor_invalido: 'Não entendi o valor. Digite só o número, ex.: 50 ou 32,90',
     categoria: 'Em qual categoria? Toque em uma ou digite o nome de uma nova.',
     cancelado: 'Lançamento cancelado.',
+    fim: 'Quer fazer outro lançamento?',
   },
 };
+
+// Depois de cada registro.
+const FIM_OPCOES = [
+  { valor: 'novo', rotulo: 'Novo lançamento', icone: 'plus', cor: 'marcaTexto' },
+  { valor: 'encerrar', rotulo: 'Encerrar', icone: 'check', cor: 'tinta2' },
+];
 
 // Opções do registro guiado (o valor é o tipo gravado no banco).
 const TIPOS_GUIA = [
@@ -98,10 +105,15 @@ export function Chat() {
       .then((r) => {
         const textos = { ...INICIO_PADRAO, ...r, guia: { ...INICIO_PADRAO.guia, ...r.guia } };
         setInicio(textos);
-        // Já abre com as opções do registro guiado.
-        setMensagens([mensagem(textos.boas_vindas, 'bot'), mensagem(textos.guia.tipo, 'bot', { guia: { etapa: 'tipo', dados: {} } })]);
+        setMensagens(conversaInicial(textos));
       });
   }, [conta?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Já abre com as opções do registro guiado.
+  const conversaInicial = (textos = inicio) => [
+    mensagem(textos.boas_vindas, 'bot'),
+    mensagem(textos.guia.tipo, 'bot', { guia: { etapa: 'tipo', dados: {} } }),
+  ];
 
   // Falar o lançamento: o texto aparece no campo enquanto fala e é enviado ao terminar.
   const voz = useDitado({
@@ -152,6 +164,7 @@ export function Chat() {
       if (r.transacao) {
         atualizarDados();
         if (r.categoriaCriada) carregarCategorias();
+        dizer(inicio.guia.fim, { guia: { etapa: 'fim', dados: {} } });
       }
     } catch (e) {
       if (pergunta) marcar(pergunta.id, null); // falhou: a pergunta continua valendo
@@ -165,6 +178,7 @@ export function Chat() {
   // Resposta digitada a uma etapa do guia. Devolve false se não for resposta (vira mensagem nova).
   function responderGuia(m, msg) {
     const { etapa: qual, dados } = m.guia;
+    if (qual === 'fim') return false; // escreveu em vez de tocar: segue como mensagem nova
     const n = normalizar(msg);
     if (PALAVRAS_CANCELAR.includes(n)) {
       marcar(m.id, 'cancelada');
@@ -227,10 +241,22 @@ export function Chat() {
     await conversar({ mensagem: sim ? 'Sim' : 'Não', confirmando: m.original, resposta: sim }, m);
   }
 
-  // Botões do guia (tipo ou categoria)
+  // Botões do guia (tipo, categoria ou, depois de registrar, novo/encerrar)
   function escolher(m, opcao) {
     if (m.resposta || enviando) return;
     porTeclado.current = false;
+    if (m.guia.etapa === 'fim') {
+      if (opcao.valor === 'encerrar') {
+        // Fecha o chat; na próxima vez começa do zero.
+        setChatAberto(false);
+        setMensagens(conversaInicial());
+        return;
+      }
+      marcar(m.id, 'novo');
+      setMensagens((lista) => [...lista, mensagem(opcao.rotulo, 'eu')]);
+      perguntar({});
+      return;
+    }
     marcar(m.id, opcao.valor);
     setMensagens((lista) => [...lista, mensagem(opcao.rotulo, 'eu')]);
     avancar(m.guia, m.guia.etapa === 'categoria' ? { categoria_id: opcao.valor } : opcao.valor);
@@ -243,6 +269,7 @@ export function Chat() {
   }
 
   const opcoesDoGuia = (m) => {
+    if (m.guia.etapa === 'fim') return FIM_OPCOES;
     if (m.guia.etapa === 'tipo') return TIPOS_GUIA;
     if (m.guia.etapa === 'valor') return [];
     return categorias
@@ -445,7 +472,7 @@ function OpcoesGuia({ m, opcoes, aoEscolher, aoCancelar }) {
           })}
         </View>
       ) : null}
-      {ativo && (temDados || m.guia.etapa !== 'tipo') ? (
+      {ativo && m.guia.etapa !== 'fim' && (temDados || m.guia.etapa !== 'tipo') ? (
         <Pressable onPress={() => aoCancelar(m)} className="self-start py-1">
           <Text className="text-xs font-semibold text-tinta-mudo">Cancelar</Text>
         </Pressable>
