@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { interpretarMensagem, lerValor } from '../src/services/parser.js';
+import { distancia, interpretarMensagem, lerValor, sugerirCorrecoes } from '../src/services/parser.js';
 
 const categorias = [
   { id: 'c1', nome: 'Lazer', tipo: 'saida' },
@@ -111,4 +111,36 @@ test('sem entender, devolve o que deu para ler (registro guiado)', () => {
   assert.deepEqual(interpretarMensagem('monster 50', categorias).parcial, { tipo: null, valor: 50, descricao: 'Monster' });
   assert.deepEqual(interpretarMensagem('saida 10', categorias).parcial, { tipo: 'saida', valor: 10, descricao: null });
   assert.deepEqual(interpretarMensagem('gasto monster', categorias).parcial, { tipo: 'saida', valor: null, descricao: 'Monster' });
+});
+
+test('ignora pronomes e palavras a mais; tipo pode vir no meio', () => {
+  const r = interpretarMensagem('eu gastei 50 no monster', categorias);
+  assert.equal(r.tipo, 'saida');
+  assert.equal(r.descricao, 'Monster');
+  assert.equal(interpretarMensagem('registra um gasto de 50 no Monster', categorias).descricao, 'Monster');
+  assert.equal(interpretarMensagem('oi gastei 15 em pão e leite', categorias).descricao, 'Pão e leite');
+  // "e" no meio da frase não é tipo
+  assert.ok(interpretarMensagem('pão e leite 15', categorias).erro);
+  assert.deepEqual(interpretarMensagem('eu', categorias).parcial, { tipo: null, valor: null, descricao: null });
+});
+
+test('palavras parecidas viram sugestão de correção', () => {
+  assert.deepEqual(sugerirCorrecoes('gatei monster 50', categorias), {
+    texto: 'gastei monster 50',
+    trocas: [{ de: 'gatei', para: 'gastei', significado: 'tipo_saida' }],
+  });
+  assert.equal(sugerirCorrecoes('gatsei 32,90 ifood ontem', categorias).texto, 'gastei 32,90 ifood ontem');
+  assert.equal(sugerirCorrecoes('saida luz 180 mensl', categorias).trocas[0].significado, 'mensal');
+  // categoria escrita errada: corrige a frase, mas não vai para o vocabulário
+  assert.deepEqual(sugerirCorrecoes('saida alimetacao 120', categorias).trocas, [{ de: 'alimetacao', para: 'Alimentação', significado: null }]);
+  // nada parecido, frase já entendida ou sem valor: não pergunta
+  assert.equal(sugerirCorrecoes('saida pizza 60', categorias), null);
+  assert.equal(sugerirCorrecoes('gastei monster 50', categorias), null);
+  assert.equal(sugerirCorrecoes('gatei monster', categorias), null);
+});
+
+test('distancia', () => {
+  assert.equal(distancia('gastei', 'gatsei'), 1);
+  assert.equal(distancia('mensal', 'mensl'), 1);
+  assert.equal(distancia('monster', 'mensal'), 4);
 });

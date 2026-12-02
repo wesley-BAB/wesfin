@@ -24,6 +24,7 @@ export const SIGNIFICADOS = {
   nao: 'Resposta: não',
   ajuda: 'Comando: ajuda',
   saldo: 'Comando: saldo',
+  ignorar: 'Ignorar (pronomes e palavras a mais)',
 };
 
 export async function carregarRobo() {
@@ -48,6 +49,20 @@ export async function carregarRobo() {
   const dados = { vocab, textos };
   cache = { em: Date.now(), dados };
   return dados;
+}
+
+// Palavras aprendidas no chat: a pessoa confirmou que "gatei" queria dizer "gastei",
+// então "gatei" entra no vocabulário com o mesmo significado. Devolve as que entraram.
+export async function aprenderPalavras(trocas) {
+  const novas = trocas.filter((t) => t.significado).map(({ significado, de }) => ({ significado, palavra: de }));
+  if (!novas.length) return [];
+  const { error } = await db.from('robo_palavras').upsert(novas, { onConflict: 'significado,palavra', ignoreDuplicates: true });
+  if (error) {
+    console.warn('[robo] não foi possível aprender palavras:', error.message);
+    return [];
+  }
+  limparCacheRobo();
+  return novas;
 }
 
 // A mensagem inteira é uma das palavras de `significado`? (sim, nao, ajuda, saldo)

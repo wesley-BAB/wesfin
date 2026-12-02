@@ -5,6 +5,7 @@
 //   "gastei 32,90 ifood ontem"  -> saída de 32,90 com data de ontem
 //   "Saida Mercado 120 #Alimentação" -> força a categoria
 //   "Investimento Tesouro 500"  -> investimento de 500
+//   "eu gastei 50 no monster"   -> pronomes e palavras a mais são ignorados; o tipo pode vir no meio
 // O vocabulário (que palavra significa o quê) e os textos vêm do banco; ver services/robo.js.
 
 import { TEXTOS_PADRAO, VOCABULARIO_PADRAO } from './robo-padrao.js';
@@ -47,6 +48,33 @@ function aparar(palavras) {
   return palavras.length === 1 && LIGACAO.has(normalizar(palavras[0])) ? [] : palavras;
 }
 
+// Pronomes e palavras a mais ("eu", "meu", "registra"...) saem da frase antes de tudo.
+function tirarIgnoradas(tokens, vocab) {
+  const lista = vocab.ignorar ?? VOCABULARIO_PADRAO.ignorar;
+  const normais = tokens.map(normalizar);
+  const saida = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const n = casar(normais, i, lista);
+    if (n) i += n - 1;
+    else saida.push(tokens[i]);
+  }
+  return saida;
+}
+
+// Primeira palavra de tipo na frase. As de uma letra ou símbolo ("s", "e", "-") só
+// valem no começo: no meio da frase são "e", "a"...
+const TIPOS = ['saida', 'entrada', 'investimento'];
+function acharTipo(tokens, vocab) {
+  const normais = tokens.map(normalizar);
+  for (let i = 0; i < tokens.length; i++) {
+    for (const tipo of TIPOS) {
+      const n = casar(normais, i, (vocab[`tipo_${tipo}`] ?? []).filter((p) => i === 0 || p.length > 1));
+      if (n) return { tipo, inicio: i, tamanho: n };
+    }
+  }
+  return null;
+}
+
 function acharCategoria(palavras, descricao, tipo, categorias, tag) {
   const compativeis = categorias.filter((c) => c.tipo === tipo || c.tipo === 'ambos');
   if (tag) {
@@ -75,14 +103,14 @@ function casar(normais, i, expressoes = []) {
 }
 
 export function interpretarMensagem(texto, categorias = [], vocab = VOCABULARIO_PADRAO, textos = TEXTOS_PADRAO) {
-  let tokens = limparFala(String(texto || '').trim().split(/\s+/).filter(Boolean));
-  if (!tokens.length) return { erro: 'Mensagem vazia' };
+  const tokens = tirarIgnoradas(limparFala(String(texto || '').trim().split(/\s+/).filter(Boolean)), vocab);
+  if (!tokens.length) return { erro: 'Mensagem vazia', parcial: { tipo: null, valor: null, descricao: null } };
 
   let tipo = null;
-  const inicio = tokens.map(normalizar);
-  for (const t of ['saida', 'entrada', 'investimento']) {
-    const n = casar(inicio, 0, vocab[`tipo_${t}`]);
-    if (n) { tipo = t; tokens = tokens.slice(n); break; }
+  const achado = acharTipo(tokens, vocab);
+  if (achado) {
+    tipo = achado.tipo;
+    tokens.splice(achado.inicio, achado.tamanho);
   }
 
   let valor = null;
@@ -154,4 +182,100 @@ export function interpretarMensagem(texto, categorias = [], vocab = VOCABULARIO_
     status: pendente ? 'a_pagar' : 'pago',
     diasAtras,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Palavras parecidas: quem escreve ou fala errado ("gatei monster 50") recebe a
+// pergunta "Você quis dizer...?". Se confirmar, a palavra errada vai para o
+// vocabulário (robo_palavras) e da próxima vez é entendida direto.
+
+// Distância entre duas palavras: letras trocadas, a mais, a menos ou invertidas.
+export function distancia(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+  }
+  return d[a.length][b.length];
+}
+
+// Só palavras de 4+ letras; aceita 1 erro (2 nas palavras de 8+ letras).
+const MINIMO = 4;
+const tolerancia = (alvo) => (alvo.length >= 8 ? 2 : 1);
+
+// A candidata mais próxima de `palavra`. Empate entre opções diferentes = dúvida, nenhuma.
+function maisParecida(palavra, candidatas) {
+  let melhor = null;
+  let empate = false;
+  for (const c of candidatas) {
+    if (c.alvo.length < MINIMO || Math.abs(c.alvo.length - palavra.length) > tolerancia(c.alvo)) continue;
+    const d = distancia(palavra, c.alvo);
+    if (d > tolerancia(c.alvo)) continue;
+    if (!melhor || d < melhor.d) { melhor = { ...c, d }; empate = false; }
+    else if (d === melhor.d && (c.significado !== melhor.significado || c.para !== melhor.para)) empate = true;
+  }
+  return empate ? null : melhor;
+}
+
+// Opções que podem ser corrigidas (as de uma palavra só).
+const OPCOES_CORRIGIVEIS = ['mensal', 'pendente', 'ontem', 'anteontem', 'hoje'];
+
+// Procura palavras desconhecidas parecidas com o vocabulário (tipo e opções) e, depois,
+// com o nome de uma categoria. Devolve { texto, trocas: [{ de, para, significado }] }
+// só se a frase corrigida vira um lançamento completo; senão null.
+// `significado` null = nome de categoria: corrige a frase, mas não entra no vocabulário.
+export function sugerirCorrecoes(texto, categorias = [], vocab = VOCABULARIO_PADRAO) {
+  const tokens = tirarIgnoradas(limparFala(String(texto || '').trim().split(/\s+/).filter(Boolean)), vocab);
+  const normais = tokens.map(normalizar);
+  const conhecidas = new Set([
+    ...Object.values(vocab).flat(),
+    ...(vocab.ignorar ?? VOCABULARIO_PADRAO.ignorar),
+    ...LIGACAO,
+    ...categorias.flatMap((c) => normalizar(c.nome).split(/\s+/)),
+  ]);
+  const desconhecida = (i) =>
+    normais[i].length >= MINIMO && !conhecidas.has(normais[i]) && lerValor(tokens[i]) === null && !tokens[i].startsWith('#');
+
+  const palavrasDe = (significado) =>
+    (vocab[significado] ?? []).filter((p) => !p.includes(' ')).map((alvo) => ({ alvo, para: alvo, significado }));
+  const opcoes = OPCOES_CORRIGIVEIS.flatMap(palavrasDe);
+  const tipos = TIPOS.flatMap((t) => palavrasDe(`tipo_${t}`));
+  let temTipo = Boolean(acharTipo(tokens, vocab));
+
+  const trocas = new Map(); // índice do token -> troca
+  for (let i = 0; i < tokens.length; i++) {
+    if (!desconhecida(i)) continue;
+    const achada = maisParecida(normais[i], temTipo ? opcoes : [...tipos, ...opcoes]);
+    if (!achada) continue;
+    trocas.set(i, { de: normais[i], para: achada.para, significado: achada.significado });
+    if (achada.significado.startsWith('tipo_')) temTipo = true;
+  }
+
+  const montar = () => tokens.map((t, i) => trocas.get(i)?.para ?? t).join(' ');
+  const lido = interpretarMensagem(montar(), categorias, vocab);
+  if (lido.erro) return null;
+
+  // Categoria escrita errada ("alimetacao" -> Alimentação), se nenhuma bateu.
+  if (!lido.categoria_id) {
+    const nomes = categorias
+      .filter((c) => (c.tipo === lido.tipo || c.tipo === 'ambos') && !c.nome.trim().includes(' '))
+      .map((c) => ({ alvo: normalizar(c.nome), para: c.nome, significado: null }));
+    for (let i = 0; i < tokens.length; i++) {
+      if (trocas.has(i) || !desconhecida(i)) continue;
+      const achada = maisParecida(normais[i], nomes);
+      if (achada) {
+        trocas.set(i, { de: normais[i], para: achada.para, significado: null });
+        break;
+      }
+    }
+  }
+
+  if (!trocas.size) return null;
+  const corrigido = montar();
+  if (interpretarMensagem(corrigido, categorias, vocab).erro) return null;
+  const unicas = [...new Map([...trocas.values()].map((t) => [t.de, t])).values()];
+  return { texto: corrigido, trocas: unicas };
 }

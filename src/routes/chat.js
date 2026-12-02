@@ -1,10 +1,10 @@
 import { Router } from 'express';
 import { db, q } from '../db.js';
 import { intervaloMesAtual } from '../datas.js';
-import { interpretarMensagem, normalizar } from '../services/parser.js';
+import { interpretarMensagem, normalizar, sugerirCorrecoes } from '../services/parser.js';
 import { criarTransacao, garantirCategoria } from '../services/transacoes.js';
 import { registrarLog } from '../services/logs.js';
-import { carregarRobo, preencher, significa } from '../services/robo.js';
+import { aprenderPalavras, carregarRobo, preencher, significa } from '../services/robo.js';
 import { gerarLancamentos } from '../services/recorrencias.js';
 import * as v from '../validacao.js';
 import { TIPOS } from './transacoes.js';
@@ -110,8 +110,15 @@ router.post('/', async (req, res) => {
     const resposta = typeof req.body.resposta === 'boolean'
       ? req.body.resposta
       : significa(vocab, 'sim', mensagem) ? true : significa(vocab, 'nao', mensagem) ? false : null;
-    if (resposta === false) return res.json({ resposta: textos.cancelado, confirmacao: 'nao' });
-    if (resposta === true) return registrar(req, res, robo, original, { criarCategoria: true, confirmacao: 'sim' });
+    if (req.body.correcao) {
+      // "Você quis dizer...?": sim registra a frase corrigida e aprende as palavras;
+      // não segue com a frase como veio (a sugestão é ignorada).
+      if (resposta === true) return registrarCorrigido(req, res, robo, original);
+      if (resposta === false) return registrar(req, res, robo, original, { semCorrecao: true, confirmacao: 'nao' });
+    } else {
+      if (resposta === false) return res.json({ resposta: textos.cancelado, confirmacao: 'nao' });
+      if (resposta === true) return registrar(req, res, robo, original, { criarCategoria: true, confirmacao: 'sim' });
+    }
   }
 
   if (significa(vocab, 'ajuda', mensagem)) return res.json({ resposta: textos.ajuda });
@@ -119,8 +126,25 @@ router.post('/', async (req, res) => {
   return registrar(req, res, robo, mensagem, {});
 });
 
-async function registrar(req, res, { vocab, textos }, mensagem, { criarCategoria = false, confirmacao } = {}) {
-  const categorias = await q(db.from('categorias').select('id, nome, tipo').eq('usuario_id', req.usuario.id));
+const categoriasDoUsuario = (req) => q(db.from('categorias').select('id, nome, tipo').eq('usuario_id', req.usuario.id));
+
+async function registrar(req, res, { vocab, textos }, mensagem, { criarCategoria = false, semCorrecao = criarCategoria, confirmacao, aviso } = {}) {
+  const categorias = await categoriasDoUsuario(req);
+
+  // Palavra desconhecida parecida com uma conhecida: pergunta antes ("Você quis dizer...?").
+  // `original` volta para o app, que a reenvia junto com o Sim/Não.
+  if (!semCorrecao) {
+    const sugestao = sugerirCorrecoes(mensagem, categorias, vocab);
+    if (sugestao) {
+      return res.json({
+        resposta: preencher(textos.pergunta_correcao, { frase: sugestao.texto }),
+        pergunta: { correcao: true },
+        original: mensagem,
+        confirmacao,
+      });
+    }
+  }
+
   const lido = interpretarMensagem(mensagem, categorias, vocab, textos);
   if (lido.erro) {
     // Não entendeu: o app segue com o registro guiado (botões), perguntando só o que falta.
@@ -139,12 +163,28 @@ async function registrar(req, res, { vocab, textos }, mensagem, { criarCategoria
       return res.json({
         resposta: preencher(textos.pergunta_categoria, { categoria: lido.categoriaSugerida }),
         pergunta: { categoria: lido.categoriaSugerida },
+        original: mensagem,
+        confirmacao,
       });
     }
     ({ id: lido.categoria_id, criada: categoriaCriada } = await categoriaDoChat(req, lido.categoriaSugerida, lido.tipo, categorias));
   }
 
-  await gravar(req, res, lido, { categoriaCriada, confirmacao });
+  await gravar(req, res, lido, { categoriaCriada, confirmacao, aviso });
+}
+
+// Sim na correção. As trocas são recalculadas aqui a partir da mensagem original
+// (nada do que o app manda vai direto para o vocabulário, que vale para todos).
+async function registrarCorrigido(req, res, robo, original) {
+  const sugestao = sugerirCorrecoes(original, await categoriasDoUsuario(req), robo.vocab);
+  if (!sugestao) return registrar(req, res, robo, original, { semCorrecao: true, confirmacao: 'sim' });
+  const aprendidas = await aprenderPalavras(sugestao.trocas);
+  let aviso = null;
+  if (aprendidas.length) {
+    await registrarLog(req, 'robo.aprender', { entidade: 'robo', detalhes: { palavras: aprendidas, frase: original } });
+    aviso = preencher(robo.textos.aprendi, { palavras: aprendidas.map((p) => `"${p.palavra}"`).join(', ') });
+  }
+  return registrar(req, res, robo, sugestao.texto, { semCorrecao: true, confirmacao: 'sim', aviso });
 }
 
 // Registro guiado: tipo, valor e categoria escolhidos nos botões (ou o nome de uma
@@ -171,7 +211,7 @@ async function registrarGuiado(req, res) {
   await gravar(req, res, lido, { categoriaCriada });
 }
 
-async function gravar(req, res, lido, { categoriaCriada = false, confirmacao } = {}) {
+async function gravar(req, res, lido, { categoriaCriada = false, confirmacao, aviso } = {}) {
   const data = new Date(Date.now() - lido.diasAtras * 86_400_000);
   const transacao = await criarTransacao(req, { ...lido, data }, 'chat');
 
@@ -182,7 +222,8 @@ async function gravar(req, res, lido, { categoriaCriada = false, confirmacao } =
   if (lido.recorrencia === 'mensal') partes.push('Repete todo mês');
   if (transacao.status === 'a_pagar') partes.push(transacao.tipo === 'entrada' ? 'Status: a receber' : 'Status: a pagar');
 
-  res.status(201).json({ resposta: partes.join('\n'), transacao, confirmacao, categoriaCriada });
+  const resposta = [aviso, partes.join('\n')].filter(Boolean).join('\n\n');
+  res.status(201).json({ resposta, transacao, confirmacao, categoriaCriada });
 }
 
 export default router;

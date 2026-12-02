@@ -169,7 +169,7 @@ export function Chat() {
       const r = await api('/chat', { metodo: 'POST', corpo });
       // Respondeu a pergunta com sim/não aceito? Senão ela fica encerrada e os botões somem de ação.
       if (pergunta) marcar(pergunta.id, r.confirmacao ?? 'encerrada');
-      const extra = r.pergunta ? { pergunta: r.pergunta, original: corpo.mensagem } : {};
+      const extra = r.pergunta ? { pergunta: r.pergunta, original: r.original ?? corpo.mensagem } : {};
       dizer(r.resposta, { erro: r.erro, transacao: r.transacao, ...extra });
       if (r.guia) perguntar(r.guia); // não entendeu: segue perguntando só o que falta
       if (r.transacao) {
@@ -236,7 +236,7 @@ export function Chat() {
     setMensagens((m) => [...m, mensagem(msg, 'eu', extra)]);
     if (pendente?.pergunta) {
       marcar(pendente.id, 'respondendo');
-      await conversar({ mensagem: msg, confirmando: pendente.original }, pendente);
+      await conversar({ mensagem: msg, confirmando: pendente.original, correcao: Boolean(pendente.pergunta.correcao) }, pendente);
       return;
     }
     if (pendente?.guia) {
@@ -252,7 +252,7 @@ export function Chat() {
     porTeclado.current = false;
     marcar(m.id, 'respondendo');
     setMensagens((lista) => [...lista, mensagem(sim ? 'Sim' : 'Não', 'eu')]);
-    await conversar({ mensagem: sim ? 'Sim' : 'Não', confirmando: m.original, resposta: sim }, m);
+    await conversar({ mensagem: sim ? 'Sim' : 'Não', confirmando: m.original, resposta: sim, correcao: Boolean(m.pergunta.correcao) }, m);
   }
 
   // Botões do guia (tipo, categoria ou, depois de registrar, novo/encerrar)
