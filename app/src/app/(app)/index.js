@@ -36,7 +36,7 @@ export default function Inicio() {
   const saldo = t ? t.entradas - t.saidas - t.investimentos : null;
 
   return (
-    <ScrollView className="flex-1 bg-fundo" contentContainerClassName="pb-12">
+    <ScrollView className="flex-1 bg-fundo" contentContainerClassName="pb-28">
       <LinearGradient
         colors={['#6cc24a', '#2bb35f']}
         start={{ x: 1, y: 0 }}

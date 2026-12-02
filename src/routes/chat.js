@@ -80,6 +80,22 @@ router.get('/inicio', async (req, res) => {
   });
 });
 
+// Quantas vezes cada categoria aparece nos últimos 500 lançamentos da conta:
+// o chat mostra as 5 mais usadas e guarda as demais atrás do botão "+".
+router.get('/categorias-usadas', async (req, res) => {
+  const ultimos = await q(
+    db.from('transacoes')
+      .select('categoria_id')
+      .eq('conta_id', req.conta.id)
+      .not('categoria_id', 'is', null)
+      .order('criado_em', { ascending: false })
+      .limit(500),
+  );
+  const usos = {};
+  for (const t of ultimos) usos[t.categoria_id] = (usos[t.categoria_id] ?? 0) + 1;
+  res.json(usos);
+});
+
 router.post('/', async (req, res) => {
   const robo = await carregarRobo();
   const { vocab, textos } = robo;

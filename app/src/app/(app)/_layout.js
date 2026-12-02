@@ -28,16 +28,14 @@ export default function LayoutApp() {
         <Slot />
       </View>
 
-      {/* No início o botão grande já cumpre esse papel */}
-      {inicio ? null : (
-        <Pressable
-          onPress={() => setChatAberto(true)}
-          accessibilityLabel="Registre rápido com WESIA"
-          className="absolute bottom-6 right-5 h-16 w-16 items-center justify-center rounded-full bg-marca shadow-lg active:scale-95"
-        >
-          <IconeWesia tamanho={32} />
-        </Pressable>
-      )}
+      {/* Registro rápido com a WESIA: flutuando no canto em todas as telas */}
+      <Pressable
+        onPress={() => setChatAberto(true)}
+        accessibilityLabel="Registre rápido com WESIA"
+        className="absolute bottom-6 right-5 h-16 w-16 items-center justify-center rounded-full bg-marca shadow-lg active:scale-95"
+      >
+        <IconeWesia tamanho={32} />
+      </Pressable>
 
       <Chat />
     </View>

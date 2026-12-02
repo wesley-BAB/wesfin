@@ -26,6 +26,9 @@ const INICIO_PADRAO = {
   },
 };
 
+// Quantas categorias aparecem como botão; as outras ficam no seletor do "+".
+const MAIS_USADAS = 5;
+
 // Depois de cada registro.
 const FIM_OPCOES = [
   { valor: 'novo', rotulo: 'Novo lançamento', icone: 'plus', cor: 'marcaTexto' },
@@ -85,6 +88,8 @@ export function Chat() {
   const [inicio, setInicio] = useState(INICIO_PADRAO);
   const [texto, setTexto] = useState('');
   const [enviando, setEnviando] = useState(false);
+  const [usos, setUsos] = useState({}); // categoria_id -> vezes usada (mais usadas primeiro)
+  const [seletor, setSeletor] = useState(null); // mensagem cujo "+" abriu a lista de categorias
   const rolagem = useRef(null);
   const campo = useRef(null);
   const porTeclado = useRef(false); // a última resposta foi digitada (o teclado já está aberto)
@@ -128,7 +133,11 @@ export function Chat() {
     if (chatAberto) {
       porTeclado.current = false;
       focar();
-    } else voz.cancelar();
+      api('/chat/categorias-usadas').then(setUsos).catch(() => {});
+    } else {
+      voz.cancelar();
+      setSeletor(null);
+    }
   }, [chatAberto]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Pergunta do robô ainda sem resposta (sim/não ou etapa do guia). Só a última vale.
@@ -165,6 +174,8 @@ export function Chat() {
       if (r.guia) perguntar(r.guia); // não entendeu: segue perguntando só o que falta
       if (r.transacao) {
         celebrar(r.transacao.tipo);
+        const usada = r.transacao.categoria_id;
+        if (usada) setUsos((u) => ({ ...u, [usada]: (u[usada] ?? 0) + 1 }));
         atualizarDados();
         if (r.categoriaCriada) carregarCategorias();
         dizer(inicio.guia.fim, { guia: { etapa: 'fim', dados: {} } });
@@ -271,13 +282,16 @@ export function Chat() {
     dizer(inicio.guia.cancelado);
   }
 
+  // Botões de cada etapa. Categoria: as 5 mais usadas; as demais vão para `mais` (botão "+").
   const opcoesDoGuia = (m) => {
-    if (m.guia.etapa === 'fim') return FIM_OPCOES;
-    if (m.guia.etapa === 'tipo') return TIPOS_GUIA;
-    if (m.guia.etapa === 'valor') return [];
-    return categorias
+    if (m.guia.etapa === 'fim') return { opcoes: FIM_OPCOES, mais: [] };
+    if (m.guia.etapa === 'tipo') return { opcoes: TIPOS_GUIA, mais: [] };
+    if (m.guia.etapa === 'valor') return { opcoes: [], mais: [] };
+    const todas = categorias
       .filter((c) => c.tipo === m.guia.dados.tipo || c.tipo === 'ambos')
+      .sort((a, b) => (usos[b.id] ?? 0) - (usos[a.id] ?? 0) || a.nome.localeCompare(b.nome, 'pt-BR'))
       .map((c) => ({ valor: c.id, rotulo: c.nome, cor: c.cor }));
+    return { opcoes: todas.slice(0, MAIS_USADAS), mais: todas.slice(MAIS_USADAS) };
   };
 
   async function desfazer(id, transacaoId) {
@@ -349,7 +363,7 @@ export function Chat() {
                   </Pressable>
                 ) : null}
                 {m.pergunta ? <BotoesPergunta m={m} aoResponder={responder} /> : null}
-                {m.guia ? <OpcoesGuia m={m} opcoes={opcoesDoGuia(m)} aoEscolher={escolher} aoCancelar={cancelarGuia} /> : null}
+                {m.guia ? <OpcoesGuia m={m} {...opcoesDoGuia(m)} aoEscolher={escolher} aoMais={setSeletor} aoCancelar={cancelarGuia} /> : null}
                 <View className="mt-0.5 flex-row items-center gap-1 self-end">
                   {m.voz ? <Icone nome="mic" tamanho={10} cor="mudo" /> : null}
                   <Text className="text-[10px] text-tinta-mudo">{hora(m.hora)}</Text>
@@ -413,6 +427,16 @@ export function Chat() {
               </Pressable>
             )}
           </View>
+          {seletor ? (
+            <SeletorCategoria
+              opcoes={opcoesDoGuia(seletor).mais}
+              aoFechar={() => setSeletor(null)}
+              aoEscolher={(o) => {
+                setSeletor(null);
+                escolher(seletor, o);
+              }}
+            />
+          ) : null}
         </KeyboardAvoidingView>
         <HostCelebracao />
       </View>
@@ -449,9 +473,25 @@ function BotoesPergunta({ m, aoResponder }) {
 
 // Botões do registro guiado (tipo ou categoria). Depois de respondido ficam inativos,
 // com a opção escolhida destacada.
-function OpcoesGuia({ m, opcoes, aoEscolher, aoCancelar }) {
+function OpcoesGuia({ m, opcoes, mais = [], aoEscolher, aoMais, aoCancelar }) {
   const ativo = !m.resposta;
   const temDados = Object.values(m.guia.dados).some(Boolean);
+  // Escolhida no seletor do "+": aparece destacada no lugar dele.
+  const escolhidaNoMais = mais.find((o) => o.valor === m.resposta);
+  const botaoMais = mais.length ? (
+    <Pressable
+      key="mais"
+      disabled={!ativo}
+      onPress={() => aoMais(m)}
+      accessibilityLabel={`Mais ${mais.length} categorias`}
+      className={`flex-row items-center gap-1.5 rounded-full border px-3.5 py-2 ${escolhidaNoMais ? 'border-marca bg-marca' : 'border-dashed border-borda bg-cartao active:bg-fundo'} ${ativo || escolhidaNoMais ? '' : 'opacity-50'}`}
+    >
+      <Icone nome={escolhidaNoMais ? 'check' : 'plus'} tamanho={15} cor={escolhidaNoMais ? '#ffffff' : 'marcaTexto'} />
+      <Text className={`text-sm font-semibold ${escolhidaNoMais ? 'text-white' : 'text-tinta'}`}>
+        {escolhidaNoMais ? escolhidaNoMais.rotulo : `${mais.length}`}
+      </Text>
+    </Pressable>
+  ) : null;
   return (
     <View className="gap-1.5 pb-1 pt-2.5">
       {opcoes.length ? (
@@ -474,6 +514,7 @@ function OpcoesGuia({ m, opcoes, aoEscolher, aoCancelar }) {
               </Pressable>
             );
           })}
+          {botaoMais}
         </View>
       ) : null}
       {ativo && m.guia.etapa !== 'fim' && (temDados || m.guia.etapa !== 'tipo') ? (
@@ -482,6 +523,49 @@ function OpcoesGuia({ m, opcoes, aoEscolher, aoCancelar }) {
         </Pressable>
       ) : null}
       {m.resposta === 'encerrada' && opcoes.length ? <Text className="text-[11px] text-tinta-mudo">Pergunta encerrada</Text> : null}
+    </View>
+  );
+}
+
+// Lista das demais categorias (botão "+"), por cima da conversa. Fica dentro do
+// chat em vez de abrir outro Modal (no celular um Modal não abre sobre outro).
+function SeletorCategoria({ opcoes, aoEscolher, aoFechar }) {
+  const cores = useCores();
+  const [busca, setBusca] = useState('');
+  const termo = normalizar(busca);
+  const filtradas = termo ? opcoes.filter((o) => normalizar(o.rotulo).includes(termo)) : opcoes;
+
+  return (
+    <View className="absolute inset-0 z-40 justify-end">
+      <Pressable className="absolute inset-0 bg-black/40" onPress={aoFechar} accessibilityLabel="Fechar lista de categorias" />
+      <View className="max-h-[75%] rounded-t-3xl bg-cartao pb-4 pt-3 shadow-2xl">
+        <View className="mb-1 h-1 w-10 self-center rounded-full bg-tinta/15" />
+        <View className="flex-row items-center justify-between px-5 py-2">
+          <Text className="text-base font-bold text-tinta">Outras categorias</Text>
+          <Pressable onPress={aoFechar} accessibilityLabel="Fechar" className="h-9 w-9 items-center justify-center rounded-full active:bg-fundo">
+            <Icone nome="x" />
+          </Pressable>
+        </View>
+        {opcoes.length > 8 ? (
+          <TextInput
+            value={busca}
+            onChangeText={setBusca}
+            placeholder="Buscar categoria"
+            placeholderTextColor={cores.mudo}
+            className="mx-5 mb-2 rounded-full border border-borda bg-fundo px-4 py-2.5 text-sm text-tinta"
+          />
+        ) : null}
+        <ScrollView className="px-3" keyboardShouldPersistTaps="handled">
+          {filtradas.map((o) => (
+            <Pressable key={o.valor} onPress={() => aoEscolher(o)} className="flex-row items-center gap-3 rounded-xl px-3 py-3.5 active:bg-fundo">
+              <View className="h-3 w-3 rounded-full" style={{ backgroundColor: o.cor ?? '#898781' }} />
+              <Text className="flex-1 text-[15px] text-tinta">{o.rotulo}</Text>
+              <Icone nome="chevron-right" tamanho={16} cor="mudo" />
+            </Pressable>
+          ))}
+          {filtradas.length ? null : <Text className="px-3 py-4 text-sm text-tinta-mudo">Nenhuma categoria encontrada.</Text>}
+        </ScrollView>
+      </View>
     </View>
   );
 }
