@@ -93,7 +93,7 @@ function acharCategoria(palavras, descricao, tipo, categorias, tag) {
 }
 
 // Quantos tokens a partir de `i` formam uma das expressões da lista (a mais longa); 0 se nenhuma.
-function casar(normais, i, expressoes = []) {
+export function casar(normais, i, expressoes = []) {
   let melhor = 0;
   for (const e of expressoes) {
     const partes = e.split(' ');
@@ -207,7 +207,7 @@ const MINIMO = 4;
 const tolerancia = (alvo) => (alvo.length >= 8 ? 2 : 1);
 
 // A candidata mais próxima de `palavra`. Empate entre opções diferentes = dúvida, nenhuma.
-function maisParecida(palavra, candidatas) {
+export function maisParecida(palavra, candidatas) {
   let melhor = null;
   let empate = false;
   for (const c of candidatas) {

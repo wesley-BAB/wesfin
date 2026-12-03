@@ -25,6 +25,16 @@ export const SIGNIFICADOS = {
   ajuda: 'Comando: ajuda',
   saldo: 'Comando: saldo',
   ignorar: 'Ignorar (pronomes e palavras a mais)',
+  relatorio: 'Comando: relatório (mês ou ano)',
+  listar: 'Comando: mostrar/listar lançamentos',
+  periodo_ano: 'Período: ano atual',
+  ano_passado: 'Período: ano passado',
+  mes_atual: 'Período: este mês',
+  mes_passado: 'Período: mês passado',
+  ...Object.fromEntries(
+    ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
+      .map((nome, i) => [`mes_${String(i + 1).padStart(2, '0')}`, `Mês: ${nome}`]),
+  ),
 };
 
 export async function carregarRobo() {

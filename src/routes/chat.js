@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { db, q } from '../db.js';
-import { intervaloMesAtual } from '../datas.js';
+import { intervaloMesAtual, mesAtual } from '../datas.js';
+import { interpretarConsulta } from '../services/consultas.js';
+import { responderConsulta } from '../services/relatorios.js';
 import { interpretarMensagem, normalizar, sugerirCorrecoes } from '../services/parser.js';
 import { criarTransacao, garantirCategoria } from '../services/transacoes.js';
 import { registrarLog } from '../services/logs.js';
@@ -123,6 +125,9 @@ router.post('/', async (req, res) => {
 
   if (significa(vocab, 'ajuda', mensagem)) return res.json({ resposta: textos.ajuda });
   if (significa(vocab, 'saldo', mensagem)) return res.json({ resposta: await resumoDoMes(req.conta.id) });
+  // "gerar relatório de dezembro", "relatório anual", "mostrar entradas de dezembro"
+  const consulta = interpretarConsulta(mensagem, vocab, mesAtual());
+  if (consulta) return res.json({ resposta: await responderConsulta(req.conta.id, consulta, textos) });
   return registrar(req, res, robo, mensagem, {});
 });
 

@@ -35,6 +35,8 @@ Registro guiado: ao abrir o chat e quando a mensagem não é entendida, a WESIA 
 
 Frases soltas e aprendizado (migração 007): pronomes e palavras a mais ("eu", "meu", "registra", "anota"...) ficam em `robo_palavras` com o significado `ignorar` e saem da frase; o tipo pode vir em qualquer posição ("eu gastei 50 no monster"). Palavra desconhecida parecida com uma conhecida ("gatei", "mensl", "alimetacao") gera a pergunta "Você quis dizer ...?": no Sim, registra e grava a palavra errada no vocabulário com o mesmo significado (vale para todos; dá para desativar no /admin); no Não, segue com a frase como veio. Nomes de categoria são corrigidos na frase, mas não entram no vocabulário.
 
+Consultas (migração 008): "gerar relatório de dezembro" traz entradas, gastos, investimentos, saldo e os maiores gastos do mês; "relatório anual" mostra o ano atual até o mês atual, com uma linha por mês ("relatório de 2025" e "ano passado" também valem); "mostrar entradas de dezembro" lista os lançamentos do tipo pedido ("gastos do mês passado" também). Mês sem ano é o mais recente. Os comandos, períodos e meses são palavras em `robo_palavras` (significados `relatorio`, `listar`, `periodo_ano`, `ano_passado`, `mes_atual`, `mes_passado`, `mes_01`…`mes_12`) e os títulos ficam em `robo_respostas`; tudo treinável no /admin.
+
 Por voz: no chat, com o campo vazio, o botão vira microfone. A fala vira texto no próprio aparelho/navegador (`expo-speech-recognition`, pt-BR) e é enviada como mensagem ("gasto Monster 50"). O parser aceita "R$ 50", "50 reais", "2 mil" e ignora "no/de/com" nas pontas da descrição. No web funciona em Chrome, Edge e Safari (não no Firefox); no celular precisa de um build de desenvolvimento ou do APK (`npx expo run:android` ou EAS), não do Expo Go.
 
 ```

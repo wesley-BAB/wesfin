@@ -3,8 +3,8 @@
 // tabelas não existirem ainda e pelos testes. Mantenha igual ao que a migração insere.
 
 export const VOCABULARIO_PADRAO = {
-  tipo_saida: ['saida', 'saidas', 's', 'gasto', 'gastei', 'gastar', 'despesa', 'paguei', 'pago', 'pagar', 'comprei', 'compra', '-'],
-  tipo_entrada: ['entrada', 'entradas', 'e', 'receita', 'recebi', 'receber', 'ganho', 'ganhei', 'vendi', '+'],
+  tipo_saida: ['saida', 'saidas', 's', 'gasto', 'gastos', 'gastei', 'gastar', 'despesa', 'despesas', 'paguei', 'pago', 'pagar', 'comprei', 'compra', '-'],
+  tipo_entrada: ['entrada', 'entradas', 'e', 'receita', 'receitas', 'recebi', 'receber', 'ganho', 'ganhos', 'ganhei', 'vendi', '+'],
   tipo_investimento: ['investimento', 'investimentos', 'investi', 'investir', 'invest', 'i', 'aporte', 'aportei', 'apliquei', 'aplicacao'],
   mensal: ['mensal', 'fixa', 'fixo'],
   pendente: ['pendente', 'apagar', 'areceber', 'a pagar', 'a receber'],
@@ -15,6 +15,25 @@ export const VOCABULARIO_PADRAO = {
   nao: ['nao', 'n', 'cancela', 'cancelar', 'no'],
   ajuda: ['ajuda', 'help', '?', 'oi', 'ola'],
   saldo: ['saldo', 'resumo'],
+  // Consultas: "gerar relatório de dezembro", "relatório anual", "mostrar entradas de dezembro".
+  relatorio: ['relatorio', 'relatorios', 'resumo', 'balanco', 'extrato', 'fechamento'],
+  listar: ['mostrar', 'mostra', 'mostre', 'listar', 'lista', 'liste', 'ver', 'veja', 'quais', 'exibir', 'exibe', 'consultar', 'consulta'],
+  ano_passado: ['ano passado', 'ultimo ano'],
+  periodo_ano: ['anual', 'ano', 'este ano', 'esse ano', 'ano todo'],
+  mes_atual: ['este mes', 'esse mes', 'mes atual', 'mensal'],
+  mes_passado: ['mes passado', 'ultimo mes'],
+  mes_01: ['janeiro', 'jan'],
+  mes_02: ['fevereiro', 'fev'],
+  mes_03: ['marco', 'mar'],
+  mes_04: ['abril', 'abr'],
+  mes_05: ['maio', 'mai'],
+  mes_06: ['junho', 'jun'],
+  mes_07: ['julho', 'jul'],
+  mes_08: ['agosto', 'ago'],
+  mes_09: ['setembro', 'set'],
+  mes_10: ['outubro', 'out'],
+  mes_11: ['novembro', 'nov'],
+  mes_12: ['dezembro', 'dez'],
   // Pronomes e palavras a mais, tirados da frase antes de interpretar.
   ignorar: [
     'eu', 'me', 'mim', 'meu', 'minha', 'meus', 'minhas', 'voce', 'vc', 'ele', 'ela', 'eles', 'elas', 'a gente',
@@ -52,6 +71,10 @@ export const TEXTOS_PADRAO = {
   // Palavras parecidas: pergunta e aviso de que aprendeu.
   pergunta_correcao: 'Não conheço todas essas palavras. Você quis dizer "{frase}"?',
   aprendi: 'Aprendi! Da próxima vez entendo {palavras}.',
+  // Consultas (relatório do mês/ano e lista por tipo).
+  relatorio_titulo: 'Relatório de {periodo}',
+  lista_titulo: '{tipo} de {periodo}',
+  consulta_vazia: 'Nenhum lançamento em {periodo}.',
 };
 
 // Descrição de cada texto, mostrada no /admin (a mesma da migração).
@@ -64,4 +87,7 @@ export const DESCRICOES_PADRAO = {
   guia_fim: 'Depois de registrar: botões Novo lançamento / Encerrar',
   pergunta_correcao: 'Palavra parecida com uma conhecida; {frase} = a mensagem corrigida',
   aprendi: 'Depois do Sim na correção; {palavras} = as palavras aprendidas',
+  relatorio_titulo: 'Título do relatório ("gerar relatório de dezembro", "relatório anual"); {periodo} = mês ou ano',
+  lista_titulo: 'Título da lista ("mostrar entradas de dezembro"); {tipo} = Entradas/Gastos/Investimentos/Lançamentos',
+  consulta_vazia: 'Relatório ou lista sem nenhum lançamento no período',
 };
