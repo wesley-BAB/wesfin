@@ -77,6 +77,7 @@ router.patch('/preferencias', autenticar, async (req, res) => {
   }
   if (req.body?.modo_periodo !== undefined) novas.modo_periodo = v.umDe(req.body.modo_periodo, ['dia', 'semana', 'mes'], 'Período');
   if (req.body?.tema !== undefined) novas.tema = v.umDe(req.body.tema, ['claro', 'escuro'], 'Tema');
+  if (req.body?.ocultar_valores !== undefined) novas.ocultar_valores = Boolean(req.body.ocultar_valores);
   // Lembretes de vencimento: notificação no celular e quantos dias antes.
   if (req.body?.lembretes !== undefined) novas.lembretes = Boolean(req.body.lembretes);
   if (req.body?.lembrete_dias !== undefined) novas.lembrete_dias = v.umDe(Number(req.body.lembrete_dias), [1, 2, 3, 5, 7], 'Dias');

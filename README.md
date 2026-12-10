@@ -12,12 +12,13 @@ App financeiro simples, web e celular: entradas, saídas e investimentos, contas
 
 | Tela | O que tem |
 |---|---|
-| Início | Faixa verde com saudação, cartão com gastos, entradas e investimentos do mês, **Registro rápido** (chat) e **Visualizar financeiro** |
+| Início | Faixa verde animada com saudação e saldo livre do mês (conta até o valor; olhinho esconde os valores, preferência gravada no banco), resumo do mês, atalhos (Registrar, Registros, Cartões, Metas, Câmbio, Mensais, Gráficos), o que vence em breve, câmbio do dia e progresso das metas. Os efeitos ficam em `components/Animacoes.js` e respeitam o "reduzir movimento" do aparelho |
 | Financeiro | Saldo do período, entradas, saídas, a pagar, contas vencidas e lançamentos (dia / semana / mês) |
 | Gráficos | Entradas x saídas por dia/hora, gastos por categoria e maiores gastos |
 | Contas mensais | Lançamentos fixos que geram um "a pagar" por mês (ou entram na fatura, se forem no cartão) |
 | Cartões | Limite, fatura atual e faturas em aberto; abrir a fatura mostra as compras e o botão "Paguei a fatura" |
 | Metas | Objetivo com valor e prazo; **Guardar** cria um investimento ligado à meta, **Resgatar** cria uma entrada |
+| Câmbio | Calculadora de dólar e euro (moeda ⇄ real, opção com IOF de 3,5%) e cotações do dia. Cotação comercial da [AwesomeAPI](https://docs.awesomeapi.com.br/api-de-moedas) (pública, sem chave), guardada na tabela `cotacoes`: o backend só busca de novo depois de 5 minutos e, se a fonte cair, responde com a última salva. No chat: "dólar", "cotação", "100 dólares", "quanto é 50 euros em reais?" |
 | Minhas categorias | Cada usuário tem as suas |
 | Compartilhar conta | Convide outro Gmail; crie outras contas (Casa, Empresa…) |
 | Histórico | Quem fez o quê, com data e hora |

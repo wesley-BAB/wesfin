@@ -40,6 +40,7 @@ export const VOCABULARIO_PADRAO = {
   // Comandos (mensagem inteira).
   fatura: ['fatura', 'faturas', 'cartoes', 'meus cartoes', 'limite'],
   metas: ['metas', 'meta', 'objetivos'],
+  cotacao: ['dolar', 'euro', 'cotacao', 'cotacoes', 'cambio', 'dolar hoje', 'euro hoje'],
   // Pronomes e palavras a mais, tirados da frase antes de interpretar.
   ignorar: [
     'eu', 'me', 'mim', 'meu', 'minha', 'meus', 'minhas', 'voce', 'vc', 'ele', 'ela', 'eles', 'elas', 'a gente',

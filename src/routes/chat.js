@@ -6,7 +6,8 @@ import { NOMES_MES, interpretarConsulta } from '../services/consultas.js';
 import { lembretesDaConta } from '../services/lembretes.js';
 import { metasDaConta } from '../services/metas.js';
 import { responderConsulta } from '../services/relatorios.js';
-import { interpretarMensagem, normalizar, sugerirCorrecoes } from '../services/parser.js';
+import { cotacoes } from '../services/cotacoes.js';
+import { interpretarMensagem, lerValor, normalizar, sugerirCorrecoes } from '../services/parser.js';
 import { criarTransacao, garantirCategoria } from '../services/transacoes.js';
 import { registrarLog } from '../services/logs.js';
 import { aprenderPalavras, carregarRobo, preencher, significa } from '../services/robo.js';
@@ -85,6 +86,27 @@ async function resumoMetas(contaId, textos) {
     const prazo = m.prazo ? ` · até ${m.prazo.slice(5, 7)}/${m.prazo.slice(0, 4)}` : '';
     return `• ${m.nome}: ${brl(m.guardado)} de ${brl(m.valor_alvo)} (${pct}%)${m.concluida ? ' · concluída!' : ` · faltam ${brl(m.falta)}`}${prazo}`;
   })].join('\n');
+}
+
+// Comando "dólar"/"cotação" e conversão rápida ("100 dólares", "50 euros em reais").
+const NOME_MOEDA = { USD: 'Dólar', EUR: 'Euro' };
+const pct = (n) => `${n >= 0 ? '▲' : '▼'} ${Math.abs(n).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`;
+async function respostaCotacao() {
+  const lista = await cotacoes();
+  const linhas = lista.map((c) => `${NOME_MOEDA[c.moeda]}: ${brl(c.venda)} (${pct(c.variacao)} hoje)`);
+  const fonte = lista[0].desatualizada ? ' (fonte fora do ar, última salva)' : '';
+  return [...linhas, `Cotação comercial${fonte} de ${diaMes(lista[0].cotado_em)}. Calculadora em Câmbio, no menu.`].join('\n');
+}
+function lerConversao(mensagem) {
+  const m = /^(?:quanto (?:e|da|sao|custa) )?r?\$?\s*([\d.,]+)\s*(dolar|dolares|usd|euro|euros|eur)(?: em reais)?\??$/.exec(normalizar(mensagem));
+  if (!m) return null;
+  const valor = lerValor(m[1]);
+  return valor ? { valor, moeda: m[2].startsWith('e') ? 'EUR' : 'USD' } : null;
+}
+async function respostaConversao({ valor, moeda }) {
+  const c = (await cotacoes()).find((x) => x.moeda === moeda);
+  const simbolo = moeda === 'USD' ? 'US$' : '€';
+  return `${simbolo} ${valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} = ${brl(valor * c.compra)}\nCotação comercial: ${brl(c.compra)} (${pct(c.variacao)} hoje). Para comprar a moeda: ${brl(valor * c.venda)}.`;
 }
 
 // Se o parser não achou categoria, reaproveita a de um lançamento anterior do
@@ -185,6 +207,9 @@ router.post('/', async (req, res) => {
   if (significa(vocab, 'saldo', mensagem)) return res.json({ resposta: await resumoDoMes(req.conta.id) });
   if (significa(vocab, 'fatura', mensagem)) return res.json({ resposta: await resumoFaturas(req.conta.id, textos) });
   if (significa(vocab, 'metas', mensagem)) return res.json({ resposta: await resumoMetas(req.conta.id, textos) });
+  if (significa(vocab, 'cotacao', mensagem)) return res.json({ resposta: await respostaCotacao() });
+  const conversao = lerConversao(mensagem);
+  if (conversao) return res.json({ resposta: await respostaConversao(conversao) });
   // "gerar relatório de dezembro", "relatório anual", "mostrar entradas de dezembro"
   const consulta = interpretarConsulta(mensagem, vocab, mesAtual());
   if (consulta) return res.json({ resposta: await responderConsulta(req.conta.id, consulta, textos) });

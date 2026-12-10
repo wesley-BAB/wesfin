@@ -18,6 +18,7 @@ export function AppProvider({ children }) {
   const [modo, setModoEstado] = useState('mes');
   const [tema, setTemaEstado] = useState('claro');
   const [lembretes, setLembretesEstado] = useState(true); // notificações de vencimento no celular
+  const [ocultar, setOcultarEstado] = useState(false); // valores escondidos na tela inicial (olhinho)
   const [ref, setRef] = useState(() => new Date());
   const [versao, setVersao] = useState(0); // muda quando um lançamento é criado/alterado
   const [chatAberto, setChatAberto] = useState(false);
@@ -43,6 +44,7 @@ export function AppProvider({ children }) {
     setModoEstado(preferencias.modo_periodo ?? 'mes');
     setTemaEstado(preferencias.tema === 'escuro' ? 'escuro' : 'claro');
     setLembretesEstado(preferencias.lembretes !== false);
+    setOcultarEstado(preferencias.ocultar_valores === true);
     await carregarCategorias();
   }, [carregarCategorias]);
 
@@ -112,6 +114,11 @@ export function AppProvider({ children }) {
       setModoEstado(novo);
       await api('/auth/preferencias', { metodo: 'PATCH', corpo: { modo_periodo: novo } }).catch(() => {});
     },
+    ocultar,
+    async setOcultar(sim) {
+      setOcultarEstado(sim);
+      await api('/auth/preferencias', { metodo: 'PATCH', corpo: { ocultar_valores: sim } }).catch(() => {});
+    },
     lembretes,
     async setLembretes(ligado) {
       setLembretesEstado(ligado);
@@ -132,7 +139,7 @@ export function AppProvider({ children }) {
         avisar(e.message);
       }
     },
-  }), [carregando, usuario, contas, conta, categorias, modo, tema, lembretes, ref, versao, chatAberto, aviso, avisar, carregarCategorias, recarregarUsuario]);
+  }), [carregando, usuario, contas, conta, categorias, modo, tema, lembretes, ocultar, ref, versao, chatAberto, aviso, avisar, carregarCategorias, recarregarUsuario]);
 
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
 }

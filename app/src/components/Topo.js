@@ -14,6 +14,7 @@ export const MENU = [
   { rota: '/fixas', titulo: 'Contas mensais', icone: 'repeat' },
   { rota: '/cartoes', titulo: 'Cartões', icone: 'credit-card' },
   { rota: '/metas', titulo: 'Metas', icone: 'target' },
+  { rota: '/cambio', titulo: 'Câmbio', icone: 'dollar-sign' },
   { rota: '/categorias', titulo: 'Minhas categorias', icone: 'tag' },
   { rota: '/compartilhar', titulo: 'Compartilhar conta', icone: 'users' },
   { rota: '/historico', titulo: 'Histórico', icone: 'clock' },

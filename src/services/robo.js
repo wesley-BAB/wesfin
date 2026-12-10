@@ -35,6 +35,7 @@ export const SIGNIFICADOS = {
   parcelas: 'Parcelas ("3x", "3 vezes")',
   fatura: 'Comando: faturas dos cartões',
   metas: 'Comando: minhas metas',
+  cotacao: 'Comando: cotação do dólar e do euro',
   ...Object.fromEntries(
     ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
       .map((nome, i) => [`mes_${String(i + 1).padStart(2, '0')}`, `Mês: ${nome}`]),
