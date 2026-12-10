@@ -105,8 +105,8 @@ export function Chat() {
     if (!TOQUE || precisa || porTeclado.current) setTimeout(() => campo.current?.focus(), 60);
   };
 
-  useEffect(() => {
-    if (!conta) return;
+  // Boas-vindas e lembretes vêm da API a cada conversa nova (o que vence muda).
+  const recomecar = () =>
     api('/chat/inicio')
       .catch(() => INICIO_PADRAO)
       .then((r) => {
@@ -114,11 +114,16 @@ export function Chat() {
         setInicio(textos);
         setMensagens(conversaInicial(textos));
       });
+
+  useEffect(() => {
+    if (conta) recomecar();
   }, [conta?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Já abre com as opções do registro guiado.
+  // Com contas ou faturas vencendo, a WESIA avisa logo depois das boas-vindas.
   const conversaInicial = (textos = inicio) => [
     mensagem(textos.boas_vindas, 'bot'),
+    ...(textos.lembrete ? [mensagem(textos.lembrete, 'bot')] : []),
     mensagem(textos.guia.tipo, 'bot', { guia: { etapa: 'tipo', dados: {} } }),
   ];
 
@@ -263,7 +268,7 @@ export function Chat() {
       if (opcao.valor === 'encerrar') {
         // Fecha o chat; na próxima vez começa do zero.
         setChatAberto(false);
-        setMensagens(conversaInicial());
+        recomecar();
         return;
       }
       marcar(m.id, 'novo');

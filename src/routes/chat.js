@@ -1,7 +1,10 @@
 import { Router } from 'express';
 import { db, q } from '../db.js';
-import { intervaloMesAtual, mesAtual } from '../datas.js';
-import { interpretarConsulta } from '../services/consultas.js';
+import { intervaloMesAtual, mesAtual, pad, partesLocais } from '../datas.js';
+import { cartoesDaConta, resumoCartoes } from '../services/cartoes.js';
+import { NOMES_MES, interpretarConsulta } from '../services/consultas.js';
+import { lembretesDaConta } from '../services/lembretes.js';
+import { metasDaConta } from '../services/metas.js';
 import { responderConsulta } from '../services/relatorios.js';
 import { interpretarMensagem, normalizar, sugerirCorrecoes } from '../services/parser.js';
 import { criarTransacao, garantirCategoria } from '../services/transacoes.js';
@@ -36,6 +39,54 @@ async function resumoDoMes(contaId) {
   ].join('\n');
 }
 
+const diaMes = (iso) => {
+  const p = partesLocais(new Date(iso));
+  return `${pad(p.dia)}/${pad(p.mes)}`;
+};
+const nomeMes = (competencia) => NOMES_MES[Number(competencia.slice(5, 7)) - 1];
+
+// "vence hoje", "vence amanhã", "vence em 3 dias", "venceu 05/12"
+function quando(iso) {
+  const p = partesLocais(new Date(iso));
+  const h = mesAtual();
+  const dias = Math.round((Date.UTC(p.ano, p.mes - 1, p.dia) - Date.UTC(h.ano, h.mes - 1, h.dia)) / 86_400_000);
+  if (dias < 0) return `venceu ${diaMes(iso)}`;
+  if (dias === 0) return 'vence hoje';
+  if (dias === 1) return 'vence amanhã';
+  return `vence em ${dias} dias (${diaMes(iso)})`;
+}
+
+// Comando "fatura": cada cartão com a fatura atual, as em aberto e o limite.
+async function resumoFaturas(contaId, textos) {
+  const cartoes = await resumoCartoes(contaId);
+  if (!cartoes.length) return textos.sem_cartao;
+  return cartoes.map((c) => {
+    const linhas = [c.nome];
+    // Faturas anteriores à atual ainda sem pagar (fechadas ou vencidas).
+    for (const f of c.abertas.filter((f) => f.competencia < c.atual.competencia)) {
+      linhas.push(`• A pagar: fatura de ${nomeMes(f.competencia)} ${brl(f.total)}, ${quando(f.vencimento)}`);
+    }
+    linhas.push(`• Fatura de ${nomeMes(c.atual.competencia)} (vence ${diaMes(c.atual.vencimento)}): ${brl(c.atual.total)}`);
+    const futuras = c.abertas.filter((f) => f.competencia > c.atual.competencia);
+    if (futuras.length) {
+      linhas.push(`• Próximas faturas (parcelas): ${brl(futuras.reduce((s, f) => s + f.total, 0))} até ${nomeMes(futuras.at(-1).competencia)}`);
+    }
+    if (c.limite) linhas.push(`• Limite disponível: ${brl(c.disponivel)} de ${brl(c.limite)}`);
+    return linhas.join('\n');
+  }).join('\n\n');
+}
+
+// Comando "metas": progresso de cada meta.
+async function resumoMetas(contaId, textos) {
+  const metas = await metasDaConta(contaId);
+  if (!metas.length) return textos.sem_metas;
+  return ['Suas metas', ...metas.map((m) => {
+    const pct = Math.min(100, Math.round((m.guardado / m.valor_alvo) * 100));
+    const prazo = m.prazo ? ` · até ${m.prazo.slice(5, 7)}/${m.prazo.slice(0, 4)}` : '';
+    return `• ${m.nome}: ${brl(m.guardado)} de ${brl(m.valor_alvo)} (${pct}%)${m.concluida ? ' · concluída!' : ` · faltam ${brl(m.falta)}`}${prazo}`;
+  })].join('\n');
+}
+
 // Se o parser não achou categoria, reaproveita a de um lançamento anterior do
 // mesmo usuário com a mesma descrição.
 async function categoriaPorHistorico(req, descricao, tipo) {
@@ -67,7 +118,14 @@ async function categoriaDoChat(req, nome, tipo, categorias) {
 // Primeira mensagem e atalhos do chat (também vêm do banco).
 router.get('/inicio', async (req, res) => {
   const { textos } = await carregarRobo();
+  // Contas e faturas vencendo: a WESIA já avisa ao abrir.
+  const { preferencias } = await q(db.from('usuarios').select('preferencias').eq('id', req.usuario.id).single());
+  const lembretes = await lembretesDaConta(req.conta.id, preferencias?.lembrete_dias ?? 3);
+  const lembrete = lembretes.length
+    ? preencher(textos.lembrete_inicio, { itens: lembretes.slice(0, 6).map((l) => `• ${l.descricao} ${brl(l.valor)}, ${quando(l.vencimento)}`).join('\n') })
+    : null;
   res.json({
+    lembrete,
     boas_vindas: textos.boas_vindas,
     sugestoes: textos.sugestoes.split('\n').map((s) => s.trim()).filter(Boolean),
     guia: {
@@ -125,6 +183,8 @@ router.post('/', async (req, res) => {
 
   if (significa(vocab, 'ajuda', mensagem)) return res.json({ resposta: textos.ajuda });
   if (significa(vocab, 'saldo', mensagem)) return res.json({ resposta: await resumoDoMes(req.conta.id) });
+  if (significa(vocab, 'fatura', mensagem)) return res.json({ resposta: await resumoFaturas(req.conta.id, textos) });
+  if (significa(vocab, 'metas', mensagem)) return res.json({ resposta: await resumoMetas(req.conta.id, textos) });
   // "gerar relatório de dezembro", "relatório anual", "mostrar entradas de dezembro"
   const consulta = interpretarConsulta(mensagem, vocab, mesAtual());
   if (consulta) return res.json({ resposta: await responderConsulta(req.conta.id, consulta, textos) });
@@ -133,13 +193,22 @@ router.post('/', async (req, res) => {
 
 const categoriasDoUsuario = (req) => q(db.from('categorias').select('id, nome, tipo').eq('usuario_id', req.usuario.id));
 
+// Cartões e metas da conta: o parser reconhece "no nubank", "em 3x" e "guardei 200 viagem".
+async function extrasDaConta(req) {
+  const [cartoes, metas] = await Promise.all([
+    cartoesDaConta(req.conta.id),
+    q(db.from('metas').select('id, nome').eq('conta_id', req.conta.id)),
+  ]);
+  return { cartoes, metas };
+}
+
 async function registrar(req, res, { vocab, textos }, mensagem, { criarCategoria = false, semCorrecao = criarCategoria, confirmacao, aviso } = {}) {
-  const categorias = await categoriasDoUsuario(req);
+  const [categorias, extras] = await Promise.all([categoriasDoUsuario(req), extrasDaConta(req)]);
 
   // Palavra desconhecida parecida com uma conhecida: pergunta antes ("Você quis dizer...?").
   // `original` volta para o app, que a reenvia junto com o Sim/Não.
   if (!semCorrecao) {
-    const sugestao = sugerirCorrecoes(mensagem, categorias, vocab);
+    const sugestao = sugerirCorrecoes(mensagem, categorias, vocab, extras);
     if (sugestao) {
       return res.json({
         resposta: preencher(textos.pergunta_correcao, { frase: sugestao.texto }),
@@ -150,7 +219,13 @@ async function registrar(req, res, { vocab, textos }, mensagem, { criarCategoria
     }
   }
 
-  const lido = interpretarMensagem(mensagem, categorias, vocab, textos);
+  const lido = interpretarMensagem(mensagem, categorias, vocab, textos, extras);
+  if (lido.semCartao) return res.json({ resposta: textos.sem_cartao, confirmacao });
+  if (lido.cartaoAmbiguo) {
+    const nomes = extras.cartoes.map((c) => c.nome);
+    const exemplo = `gastei ${String(lido.valor ?? 50).replace('.', ',')} ${lido.descricao ?? 'Mercado'} no ${nomes[0]}`;
+    return res.json({ resposta: preencher(textos.cartao_qual, { exemplo, cartoes: nomes.join(', ') }), confirmacao });
+  }
   if (lido.erro) {
     // Não entendeu: o app segue com o registro guiado (botões), perguntando só o que falta.
     // Sem tipo nem valor não parece um lançamento, então a descrição não é aproveitada.
@@ -181,7 +256,7 @@ async function registrar(req, res, { vocab, textos }, mensagem, { criarCategoria
 // Sim na correção. As trocas são recalculadas aqui a partir da mensagem original
 // (nada do que o app manda vai direto para o vocabulário, que vale para todos).
 async function registrarCorrigido(req, res, robo, original) {
-  const sugestao = sugerirCorrecoes(original, await categoriasDoUsuario(req), robo.vocab);
+  const sugestao = sugerirCorrecoes(original, await categoriasDoUsuario(req), robo.vocab, await extrasDaConta(req));
   if (!sugestao) return registrar(req, res, robo, original, { semCorrecao: true, confirmacao: 'sim' });
   const aprendidas = await aprenderPalavras(sugestao.trocas);
   let aviso = null;
@@ -224,6 +299,9 @@ async function gravar(req, res, lido, { categoriaCriada = false, confirmacao, av
   const registrado = transacao.tipo === 'investimento' ? 'registrado' : 'registrada';
   const partes = [`${rotuloTipo} de ${brl(transacao.valor)} ${registrado}`, transacao.descricao];
   if (transacao.categoria) partes.push(`Categoria: ${transacao.categoria.nome}${categoriaCriada ? ' (criada agora)' : ''}`);
+  if (transacao.cartao) partes.push(`Cartão: ${transacao.cartao.nome} · fatura de ${nomeMes(transacao.fatura)}`);
+  if (transacao.parcelas) partes.push(`Em ${transacao.parcelas}x de ${brl(lido.valor / transacao.parcelas)}`);
+  if (transacao.meta) partes.push(`Meta: ${transacao.meta.nome}`);
   if (lido.recorrencia === 'mensal') partes.push('Repete todo mês');
   if (transacao.status === 'a_pagar') partes.push(transacao.tipo === 'entrada' ? 'Status: a receber' : 'Status: a pagar');
 

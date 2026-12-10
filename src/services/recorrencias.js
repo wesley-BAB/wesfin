@@ -1,5 +1,6 @@
 import { db, q } from '../db.js';
 import { competencia, indiceDeCompetencia, indiceMes, mesAtual, mesDoIndice, partesLocais, vencimento } from '../datas.js';
+import { faturaDe } from './cartoes.js';
 
 // Contas mensais são geradas sob demanda, no máximo até 12 meses à frente.
 const MESES_FUTUROS = 12;
@@ -8,9 +9,9 @@ const MESES_FUTUROS = 12;
 // `gerado_ate` só avança, então um lançamento excluído pelo usuário não volta.
 export async function gerarLancamentos(contaId, ate) {
   const alvo = Math.min(indiceMes(partesLocais(ate)), indiceMes(mesAtual()) + MESES_FUTUROS);
-  const recorrencias = await q(db.from('recorrencias').select('*').eq('conta_id', contaId).eq('ativo', true));
+  const recorrencias = await q(db.from('recorrencias').select('*, cartao:cartoes(*)').eq('conta_id', contaId).eq('ativo', true));
 
-  for (const r of recorrencias) {
+  for (const { cartao, ...r } of recorrencias) {
     const ultimoGerado = r.gerado_ate ? indiceDeCompetencia(r.gerado_ate) : indiceDeCompetencia(r.inicio) - 1;
     const limite = r.fim ? Math.min(indiceDeCompetencia(r.fim), alvo) : alvo;
     if (ultimoGerado >= limite) continue;
@@ -18,14 +19,19 @@ export async function gerarLancamentos(contaId, ate) {
     const novos = [];
     for (let i = ultimoGerado + 1; i <= limite; i++) {
       const mes = mesDoIndice(i);
+      const data = vencimento(mes, r.dia_vencimento);
+      // No cartão (assinaturas): já conta como gasto e entra na fatura do mês.
+      const noCartao = Boolean(r.cartao_id && cartao?.ativo);
       novos.push({
         conta_id: contaId,
         tipo: r.tipo,
         descricao: r.descricao,
         valor: r.valor,
         categoria_id: r.categoria_id,
-        data: vencimento(mes, r.dia_vencimento),
-        status: 'a_pagar',
+        data,
+        status: noCartao ? 'pago' : 'a_pagar',
+        cartao_id: noCartao ? r.cartao_id : null,
+        fatura: noCartao ? competencia(faturaDe(cartao, new Date(data))) : null,
         recorrencia_id: r.id,
         competencia: competencia(mes),
         origem: 'recorrencia',

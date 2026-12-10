@@ -4,7 +4,7 @@ import { useApp } from '../contexto/AppContexto';
 import { api } from '../lib/api';
 import { celebrar } from '../lib/celebrar';
 import { confirmar } from '../lib/confirmar';
-import { brl, dataCurta, dataHora, diaSemana, hora, lerCampoData, lerNumero, paraCampoData, TIPOS } from '../lib/formato';
+import { brl, dataCurta, dataHora, diaSemana, hora, lerCampoData, lerNumero, paraCampoData, rotuloMes, TIPOS } from '../lib/formato';
 import { Botao, BotaoMini, Campo, Folha, Icone, Opcoes, Segmentado } from './ui';
 
 export function ItemTransacao({ t, aoAbrir, aoPagar }) {
@@ -34,6 +34,14 @@ export function ItemTransacao({ t, aoAbrir, aoPagar }) {
             </View>
           ) : null}
           {t.recorrencia_id ? <Text className="text-xs text-tinta-mudo">↻ mensal</Text> : null}
+          {t.cartao ? (
+            <View className="flex-row items-center gap-1">
+              <Icone nome="credit-card" tamanho={11} cor="mudo" />
+              <Text className="text-xs text-tinta-mudo">{t.cartao.nome}</Text>
+            </View>
+          ) : null}
+          {t.parcelas ? <Text className="text-xs text-tinta-mudo">{t.parcela}/{t.parcelas}</Text> : null}
+          {t.meta ? <Text className="text-xs text-tinta-mudo">◎ {t.meta.nome}</Text> : null}
           {outroAutor ? <Text className="text-xs text-tinta-mudo">por {t.autor.nome?.split(' ')[0] ?? t.autor.email}</Text> : null}
         </View>
       </View>
@@ -133,6 +141,7 @@ export async function darBaixa(t, avisar, atualizar) {
 export function FolhaTransacao({ visivel, transacao, preset = {}, aoFechar }) {
   const { categorias, avisar, atualizarDados } = useApp();
   const [f, setF] = useState({});
+  const [extras, setExtras] = useState({ cartoes: [], metas: [] });
   const editar = Boolean(transacao);
 
   useEffect(() => {
@@ -146,7 +155,16 @@ export function FolhaTransacao({ visivel, transacao, preset = {}, aoFechar }) {
       data: paraCampoData(t?.data ?? new Date()),
       status: t?.status ?? preset.status ?? 'pago',
       recorrencia: preset.recorrencia ?? 'unica',
+      cartao_id: null,
+      parcelas: '1',
+      meta_id: null,
     });
+    // Cartões e metas da conta, para escolher no lançamento novo.
+    if (!t) {
+      Promise.all([api('/cartoes'), api('/metas')])
+        .then(([cartoes, metas]) => setExtras({ cartoes, metas }))
+        .catch(() => setExtras({ cartoes: [], metas: [] }));
+    }
   }, [visivel, transacao]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const mudar = (campo) => (valor) => setF((x) => ({ ...x, [campo]: valor }));
@@ -165,9 +183,22 @@ export function FolhaTransacao({ visivel, transacao, preset = {}, aoFechar }) {
     if (!f.descricao.trim()) return avisar('Informe a descrição');
     if (!data) return avisar('Data inválida. Use dd/mm/aaaa hh:mm');
     const corpo = { tipo: f.tipo, valor, descricao: f.descricao, categoria_id: f.categoria_id, data: data.toISOString(), status: f.status };
+    const parcelas = f.recorrencia === 'unica' ? Number(f.parcelas || 1) : 1;
+    if (!Number.isInteger(parcelas) || parcelas < 1 || parcelas > 48) return avisar('Parcelas devem ser entre 1 e 48');
     try {
       if (editar) await api(`/transacoes/${transacao.id}`, { metodo: 'PATCH', corpo });
-      else await api('/transacoes', { metodo: 'POST', corpo: { ...corpo, recorrencia: f.recorrencia } });
+      else {
+        await api('/transacoes', {
+          metodo: 'POST',
+          corpo: {
+            ...corpo,
+            recorrencia: f.recorrencia,
+            parcelas,
+            cartao_id: f.tipo === 'saida' ? f.cartao_id : null,
+            meta_id: f.tipo === 'investimento' ? f.meta_id : null,
+          },
+        });
+      }
       avisar('Salvo');
       atualizarDados();
       aoFechar();
@@ -180,9 +211,11 @@ export function FolhaTransacao({ visivel, transacao, preset = {}, aoFechar }) {
   async function excluir() {
     const ok = await confirmar(
       'Excluir lançamento?',
-      transacao.recorrencia_id
-        ? 'Só este mês será apagado. Para parar a conta mensal, use "Contas mensais".'
-        : 'Ele sai dos totais e dos gráficos. Não é possível desfazer.',
+      transacao.compra_id
+        ? `É uma compra parcelada: as ${transacao.parcelas} parcelas serão apagadas. Não é possível desfazer.`
+        : transacao.recorrencia_id
+          ? 'Só este mês será apagado. Para parar a conta mensal, use "Contas mensais".'
+          : 'Ele sai dos totais e dos gráficos. Não é possível desfazer.',
       'Excluir',
       { resumo: <ResumoLancamento t={transacao} /> },
     );
@@ -210,16 +243,35 @@ export function FolhaTransacao({ visivel, transacao, preset = {}, aoFechar }) {
       <Campo rotulo="Descrição" value={f.descricao} onChangeText={mudar('descricao')} maxLength={120} placeholder="Ex.: Mercado" />
       <Opcoes rotulo="Categoria" opcoes={opcoesCategoria} valor={f.categoria_id} onChange={mudar('categoria_id')} />
       <Campo rotulo="Data e hora" value={f.data} onChangeText={mudar('data')} placeholder="dd/mm/aaaa hh:mm" />
-      <Opcoes
-        rotulo="Situação"
-        valor={f.status}
-        onChange={mudar('status')}
-        opcoes={
-          f.tipo === 'investimento'
-            ? [{ valor: 'pago', rotulo: 'Aplicado' }, { valor: 'a_pagar', rotulo: 'A aplicar' }]
-            : [{ valor: 'pago', rotulo: entrada ? 'Recebido' : 'Pago' }, { valor: 'a_pagar', rotulo: entrada ? 'A receber' : 'A pagar' }]
-        }
-      />
+      {!editar && f.tipo === 'saida' && extras.cartoes.length ? (
+        <Opcoes
+          rotulo="Pagamento"
+          valor={f.cartao_id}
+          onChange={mudar('cartao_id')}
+          opcoes={[{ valor: null, rotulo: 'Conta / dinheiro' }].concat(extras.cartoes.map((c) => ({ valor: c.id, rotulo: c.nome, cor: c.cor })))}
+        />
+      ) : null}
+      {!editar && f.tipo === 'investimento' && extras.metas.length ? (
+        <Opcoes
+          rotulo="Meta"
+          valor={f.meta_id}
+          onChange={mudar('meta_id')}
+          opcoes={[{ valor: null, rotulo: 'Nenhuma' }].concat(extras.metas.map((m) => ({ valor: m.id, rotulo: m.nome, cor: m.cor })))}
+        />
+      ) : null}
+      {/* No cartão quem fica em aberto é a fatura, não a compra */}
+      {(editar ? transacao.cartao_id : f.tipo === 'saida' && f.cartao_id) ? null : (
+        <Opcoes
+          rotulo="Situação"
+          valor={f.status}
+          onChange={mudar('status')}
+          opcoes={
+            f.tipo === 'investimento'
+              ? [{ valor: 'pago', rotulo: 'Aplicado' }, { valor: 'a_pagar', rotulo: 'A aplicar' }]
+              : [{ valor: 'pago', rotulo: entrada ? 'Recebido' : 'Pago' }, { valor: 'a_pagar', rotulo: entrada ? 'A receber' : 'A pagar' }]
+          }
+        />
+      )}
       {!editar ? (
         <Opcoes
           rotulo="Repetição"
@@ -228,8 +280,14 @@ export function FolhaTransacao({ visivel, transacao, preset = {}, aoFechar }) {
           opcoes={[{ valor: 'unica', rotulo: 'Única' }, { valor: 'mensal', rotulo: 'Todo mês' }]}
         />
       ) : null}
+      {!editar && f.recorrencia === 'unica' && f.tipo !== 'investimento' ? (
+        <Campo rotulo="Parcelas" value={f.parcelas} onChangeText={mudar('parcelas')} keyboardType="number-pad" maxLength={2} placeholder="1" />
+      ) : null}
       {editar ? (
         <Text className="text-xs leading-5 text-tinta-mudo">
+          {transacao.cartao ? `Cartão ${transacao.cartao.nome}, fatura de ${rotuloMes(transacao.fatura).toLowerCase()}. ` : ''}
+          {transacao.parcelas ? `Parcela ${transacao.parcela} de ${transacao.parcelas}. ` : ''}
+          {transacao.meta ? `Meta: ${transacao.meta.nome}. ` : ''}
           {transacao.recorrencia_id ? 'Lançamento de conta mensal; para mudar os próximos meses use "Contas mensais". ' : ''}
           Criado em {dataHora(transacao.criado_em)}{transacao.autor ? ` por ${transacao.autor.nome ?? transacao.autor.email}` : ''}.
           {transacao.pago_em ? ` Baixa em ${dataHora(transacao.pago_em)}.` : ''}

@@ -53,6 +53,31 @@ export function email(valor) {
   return v;
 }
 
+export function parcelas(valor) {
+  const n = Number(valor);
+  if (!Number.isInteger(n) || n < 1 || n > 48) throw new HttpError(400, 'Parcelas devem ser entre 1 e 48');
+  return n;
+}
+
+export function dinheiroOpcional(valor) {
+  return valor === null || valor === undefined || valor === '' ? null : dinheiro(valor);
+}
+
+export function dataDoDia(valor, campo) {
+  if (valor === null || valor === undefined || valor === '') return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(valor)) || Number.isNaN(new Date(`${valor}T12:00:00Z`).getTime())) {
+    throw new HttpError(400, `${campo} inválido`);
+  }
+  return String(valor);
+}
+
+// "2026-12" -> { ano, mes }
+export function mes(valor) {
+  const m = /^(\d{4})-(\d{2})$/.exec(String(valor ?? ''));
+  if (!m || Number(m[2]) < 1 || Number(m[2]) > 12) throw new HttpError(400, 'Mês inválido');
+  return { ano: Number(m[1]), mes: Number(m[2]) };
+}
+
 export function diaDoMes(valor) {
   const n = Number(valor);
   if (!Number.isInteger(n) || n < 1 || n > 31) throw new HttpError(400, 'Dia de vencimento deve ser entre 1 e 31');

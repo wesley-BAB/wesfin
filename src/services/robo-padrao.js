@@ -5,7 +5,7 @@
 export const VOCABULARIO_PADRAO = {
   tipo_saida: ['saida', 'saidas', 's', 'gasto', 'gastos', 'gastei', 'gastar', 'despesa', 'despesas', 'paguei', 'pago', 'pagar', 'comprei', 'compra', '-'],
   tipo_entrada: ['entrada', 'entradas', 'e', 'receita', 'receitas', 'recebi', 'receber', 'ganho', 'ganhos', 'ganhei', 'vendi', '+'],
-  tipo_investimento: ['investimento', 'investimentos', 'investi', 'investir', 'invest', 'i', 'aporte', 'aportei', 'apliquei', 'aplicacao'],
+  tipo_investimento: ['investimento', 'investimentos', 'investi', 'investir', 'invest', 'i', 'aporte', 'aportei', 'apliquei', 'aplicacao', 'guardei', 'guardar', 'reservei', 'poupei'],
   mensal: ['mensal', 'fixa', 'fixo'],
   pendente: ['pendente', 'apagar', 'areceber', 'a pagar', 'a receber'],
   ontem: ['ontem'],
@@ -34,6 +34,12 @@ export const VOCABULARIO_PADRAO = {
   mes_10: ['outubro', 'out'],
   mes_11: ['novembro', 'nov'],
   mes_12: ['dezembro', 'dez'],
+  // Cartão e parcelas no meio da frase ("gastei 300 celular no nubank em 3x").
+  cartao: ['cartao', 'credito', 'cartao de credito'],
+  parcelas: ['x', 'vezes', 'vez', 'parcelas', 'parcela', 'parcelado', 'parcelada'],
+  // Comandos (mensagem inteira).
+  fatura: ['fatura', 'faturas', 'cartoes', 'meus cartoes', 'limite'],
+  metas: ['metas', 'meta', 'objetivos'],
   // Pronomes e palavras a mais, tirados da frase antes de interpretar.
   ignorar: [
     'eu', 'me', 'mim', 'meu', 'minha', 'meus', 'minhas', 'voce', 'vc', 'ele', 'ela', 'eles', 'elas', 'a gente',
@@ -75,6 +81,11 @@ export const TEXTOS_PADRAO = {
   relatorio_titulo: 'Relatório de {periodo}',
   lista_titulo: '{tipo} de {periodo}',
   consulta_vazia: 'Nenhum lançamento em {periodo}.',
+  // Cartões, metas e lembretes.
+  cartao_qual: 'Em qual cartão? Diga o nome junto, ex.: "{exemplo}". Seus cartões: {cartoes}.',
+  sem_cartao: 'Você ainda não tem cartão cadastrado. Cadastre em Cartões, no menu, e me mande de novo.',
+  sem_metas: 'Nenhuma meta ainda. Crie em Metas, no menu.',
+  lembrete_inicio: 'Fique de olho:\n{itens}',
 };
 
 // Descrição de cada texto, mostrada no /admin (a mesma da migração).
@@ -90,4 +101,8 @@ export const DESCRICOES_PADRAO = {
   relatorio_titulo: 'Título do relatório ("gerar relatório de dezembro", "relatório anual"); {periodo} = mês ou ano',
   lista_titulo: 'Título da lista ("mostrar entradas de dezembro"); {tipo} = Entradas/Gastos/Investimentos/Lançamentos',
   consulta_vazia: 'Relatório ou lista sem nenhum lançamento no período',
+  cartao_qual: 'Disse "cartão" sem dizer qual, e há mais de um; {exemplo} e {cartoes}',
+  sem_cartao: 'Disse "cartão" sem nenhum cartão cadastrado',
+  sem_metas: 'Comando "metas" sem nenhuma meta',
+  lembrete_inicio: 'Ao abrir o chat, se há contas ou faturas vencendo; {itens} = a lista',
 };

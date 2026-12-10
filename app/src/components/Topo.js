@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Image, Modal, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../contexto/AppContexto';
+import { temNotificacoes } from '../lib/notificacoes';
 import { Marca, NomeMarca } from './Marca';
 import { Icone } from './ui';
 
@@ -11,6 +12,8 @@ export const MENU = [
   { rota: '/painel', titulo: 'Registros', icone: 'mci:swap-vertical' },
   { rota: '/graficos', titulo: 'Gráficos', icone: 'bar-chart-2' },
   { rota: '/fixas', titulo: 'Contas mensais', icone: 'repeat' },
+  { rota: '/cartoes', titulo: 'Cartões', icone: 'credit-card' },
+  { rota: '/metas', titulo: 'Metas', icone: 'target' },
   { rota: '/categorias', titulo: 'Minhas categorias', icone: 'tag' },
   { rota: '/compartilhar', titulo: 'Compartilhar conta', icone: 'users' },
   { rota: '/historico', titulo: 'Histórico', icone: 'clock' },
@@ -63,9 +66,26 @@ export function Topo() {
   );
 }
 
+function Chave({ icone, titulo, ligado, onPress }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: ligado }}
+      className="flex-row items-center gap-3 rounded-2xl border-t border-borda px-3 py-3 active:bg-fundo"
+    >
+      <Icone nome={icone} tamanho={17} />
+      <Text className="flex-1 text-[15px] text-tinta">{titulo}</Text>
+      <View className={`h-6 w-11 justify-center rounded-full px-0.5 ${ligado ? 'items-end bg-marca' : 'items-start bg-tinta/20'}`}>
+        <View className="h-5 w-5 rounded-full bg-white shadow-sm" />
+      </View>
+    </Pressable>
+  );
+}
+
 // Menu suspenso: usuário, troca de conta, navegação e sair.
 export function MenuSuspenso({ aberto, aoFechar, lado = 'direita' }) {
-  const { usuario, contas, conta, trocarConta, sair, tema, setTema } = useApp();
+  const { usuario, contas, conta, trocarConta, sair, tema, setTema, lembretes, setLembretes } = useApp();
   const caminho = usePathname();
   const insets = useSafeAreaInsets();
   const escuro = tema === 'escuro';
@@ -126,18 +146,10 @@ export function MenuSuspenso({ aberto, aoFechar, lado = 'direita' }) {
             })}
           </View>
 
-          <Pressable
-            onPress={() => setTema(escuro ? 'claro' : 'escuro')}
-            accessibilityRole="switch"
-            accessibilityState={{ checked: escuro }}
-            className="flex-row items-center gap-3 rounded-2xl border-t border-borda px-3 py-3 active:bg-fundo"
-          >
-            <Icone nome={escuro ? 'moon' : 'sun'} tamanho={17} />
-            <Text className="flex-1 text-[15px] text-tinta">Modo escuro</Text>
-            <View className={`h-6 w-11 justify-center rounded-full px-0.5 ${escuro ? 'items-end bg-marca' : 'items-start bg-tinta/20'}`}>
-              <View className="h-5 w-5 rounded-full bg-white shadow-sm" />
-            </View>
-          </Pressable>
+          <Chave icone={escuro ? 'moon' : 'sun'} titulo="Modo escuro" ligado={escuro} onPress={() => setTema(escuro ? 'claro' : 'escuro')} />
+          {temNotificacoes ? (
+            <Chave icone="bell" titulo="Avisar contas a vencer" ligado={lembretes} onPress={() => setLembretes(!lembretes)} />
+          ) : null}
 
           <Pressable
             onPress={() => { aoFechar(); sair(); }}

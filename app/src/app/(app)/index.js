@@ -5,12 +5,58 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LogoAnimada } from '../../components/Marca';
 import { Avatar, MenuSuspenso } from '../../components/Topo';
-import { Icone } from '../../components/ui';
+import { darBaixa } from '../../components/Transacoes';
+import { BotaoMini, Icone } from '../../components/ui';
 import { useApp } from '../../contexto/AppContexto';
 import { api } from '../../lib/api';
-import { brl, periodo, totais, TIPOS } from '../../lib/formato';
+import { brl, dataCurta, periodo, totais, TIPOS } from '../../lib/formato';
 
 const saudacao = (h) => (h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite');
+
+function quando(iso) {
+  const d = new Date(iso);
+  const hoje = new Date();
+  const dias = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate())) / 86_400_000);
+  if (dias < 0) return `Venceu ${dataCurta(d)}`;
+  if (dias === 0) return 'Vence hoje';
+  if (dias === 1) return 'Vence amanhã';
+  return `Vence ${dataCurta(d)}`;
+}
+
+// Contas e faturas vencendo nos próximos dias (e as atrasadas). Conta: dá baixa ali mesmo;
+// fatura: abre a tela de cartões.
+function Lembretes({ itens }) {
+  const { avisar, atualizarDados } = useApp();
+  return (
+    <View className="overflow-hidden rounded-2xl border border-borda bg-cartao">
+      <View className="flex-row items-center gap-2 px-5 pb-1 pt-4">
+        <Icone nome="bell" tamanho={16} cor="pendente" />
+        <Text className="font-bold text-tinta">Vence em breve</Text>
+      </View>
+      {itens.map((l) => (
+        <View key={l.id} className="flex-row items-center gap-3 px-5 py-3">
+          <Icone nome={l.tipo === 'fatura' ? 'credit-card' : l.tipo === 'receber' ? 'arrow-down-left' : 'file-text'} tamanho={16} cor="tinta2" />
+          <View className="min-w-0 flex-1">
+            <Text className="font-semibold text-tinta" numberOfLines={1}>{l.descricao}</Text>
+            <Text className={`text-xs ${l.atrasado ? 'font-semibold text-saida-texto' : 'text-tinta-mudo'}`}>
+              {quando(l.vencimento)} · {brl(l.valor)}
+            </Text>
+          </View>
+          {l.tipo === 'fatura' ? (
+            <BotaoMini titulo="Ver" onPress={() => router.push('/cartoes')} />
+          ) : (
+            <BotaoMini
+              titulo={l.tipo === 'receber' ? 'Recebi' : 'Pagar'}
+              icone="check"
+              tom="ok"
+              onPress={() => darBaixa({ id: l.id, tipo: l.tipo === 'receber' ? 'entrada' : 'saida' }, avisar, atualizarDados)}
+            />
+          )}
+        </View>
+      ))}
+    </View>
+  );
+}
 
 // Tela inicial: faixa verde com saudação, cartão com o mês e o atalho para os registros.
 // O registro rápido com a WESIA é o botão flutuante (layout da área logada).
@@ -19,6 +65,7 @@ export default function Inicio() {
   const insets = useSafeAreaInsets();
   const [menu, setMenu] = useState(false);
   const [t, setT] = useState(null);
+  const [lembretes, setLembretes] = useState([]);
   const primeiroNome = usuario?.nome?.split(' ')[0];
   const mes = periodo('mes', new Date());
 
@@ -26,6 +73,7 @@ export default function Inicio() {
     if (!conta) return;
     const consulta = `inicio=${encodeURIComponent(mes.inicio.toISOString())}&fim=${encodeURIComponent(mes.fim.toISOString())}`;
     api(`/transacoes?${consulta}`).then((lista) => setT(totais(lista))).catch((e) => avisar(e.message));
+    api('/lembretes').then((r) => setLembretes(r.itens)).catch(() => setLembretes([]));
   }, [conta, versao]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const linhas = [
@@ -100,6 +148,8 @@ export default function Inicio() {
             );
           })}
         </View>
+
+        {lembretes.length ? <Lembretes itens={lembretes} /> : null}
 
         {/* Botão flexível: qualquer texto (ou tradução) quebra linha dentro dele, que
             cresce na altura; o ícone não encolhe. O registro rápido é o botão flutuante. */}

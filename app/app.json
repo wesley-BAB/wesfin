@@ -30,6 +30,7 @@
     "plugins": [
       "expo-router",
       "expo-secure-store",
+      ["expo-notifications", { "color": "#2bb35f" }],
       [
         "expo-speech-recognition",
         {

@@ -10,7 +10,7 @@ const router = Router();
 router.get('/', async (req, res) => {
   const lista = await q(
     db.from('recorrencias')
-      .select('*, categoria:categorias(id, nome, cor)')
+      .select('*, categoria:categorias(id, nome, cor), cartao:cartoes(id, nome, cor)')
       .eq('conta_id', req.conta.id)
       .order('ativo', { ascending: false })
       .order('dia_vencimento'),
@@ -41,7 +41,7 @@ router.patch('/:id', async (req, res) => {
       db.from('transacoes')
         .update({ ...camposLancamento, atualizado_em: new Date().toISOString() })
         .eq('recorrencia_id', id)
-        .eq('status', 'a_pagar')
+        .or('status.eq.a_pagar,cartao_id.not.is.null') // no cartão o lançamento já nasce "pago"
         .gte('competencia', competencia(mesAtual())),
     );
   }
@@ -57,7 +57,7 @@ router.delete('/:id', async (req, res) => {
     db.from('recorrencias').update({ ativo: false, fim: atual }).eq('id', id).eq('conta_id', req.conta.id).select().maybeSingle(),
   );
   if (!rec) throw new HttpError(404, 'Conta mensal não encontrada');
-  await q(db.from('transacoes').delete().eq('recorrencia_id', id).eq('status', 'a_pagar').gt('competencia', atual));
+  await q(db.from('transacoes').delete().eq('recorrencia_id', id).or('status.eq.a_pagar,cartao_id.not.is.null').gt('competencia', atual));
   await registrarLog(req, 'recorrencia.encerrar', { entidade: 'recorrencia', entidadeId: id, detalhes: { descricao: rec.descricao, valor: rec.valor } });
   res.status(204).end();
 });

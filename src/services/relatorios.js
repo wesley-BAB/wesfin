@@ -28,7 +28,7 @@ async function lancamentos(contaId, { inicio, fim }, tipo) {
   const todos = [];
   for (let de = 0; ; de += POR_PAGINA) {
     let consulta = db.from('transacoes')
-      .select('tipo, valor, status, data, descricao, categoria:categorias(nome)')
+      .select('tipo, valor, status, data, descricao, parcela, parcelas, categoria:categorias(nome), cartao:cartoes(nome)')
       .eq('conta_id', contaId)
       .gte('data', inicio)
       .lt('data', fim)
@@ -111,7 +111,9 @@ function montarLista(lista, tipo, periodo, textos) {
     const sinal = tipo ? '•' : SINAL[x.tipo];
     const categoria = x.categoria?.nome && x.categoria.nome !== x.descricao ? ` (${x.categoria.nome})` : '';
     const pendente = x.status === 'a_pagar' ? (x.tipo === 'entrada' ? ' · a receber' : ' · a pagar') : '';
-    linhas.push(`${sinal} ${pad(dia)}/${pad(mes)} ${x.descricao} — ${brl(x.valor)}${categoria}${pendente}`);
+    const parcela = x.parcelas ? ` (${x.parcela}/${x.parcelas})` : '';
+    const cartao = x.cartao ? ` · ${x.cartao.nome}` : '';
+    linhas.push(`${sinal} ${pad(dia)}/${pad(mes)} ${x.descricao}${parcela} — ${brl(x.valor)}${categoria}${cartao}${pendente}`);
   }
   if (lista.length > LIMITE_LISTA) linhas.push(`… e mais ${lista.length - LIMITE_LISTA} lançamentos`);
 

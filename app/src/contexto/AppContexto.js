@@ -1,6 +1,7 @@
 import { colorScheme } from 'nativewind';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api, definirContaAtual, entrarComGoogle, quandoSessaoExpirar, sairDaConta } from '../lib/api';
+import { agendarLembretes, cancelarLembretes, temNotificacoes } from '../lib/notificacoes';
 
 const Contexto = createContext(null);
 export const useApp = () => useContext(Contexto);
@@ -16,6 +17,7 @@ export function AppProvider({ children }) {
   const [categorias, setCategorias] = useState([]);
   const [modo, setModoEstado] = useState('mes');
   const [tema, setTemaEstado] = useState('claro');
+  const [lembretes, setLembretesEstado] = useState(true); // notificações de vencimento no celular
   const [ref, setRef] = useState(() => new Date());
   const [versao, setVersao] = useState(0); // muda quando um lançamento é criado/alterado
   const [chatAberto, setChatAberto] = useState(false);
@@ -40,6 +42,7 @@ export function AppProvider({ children }) {
     setConta(escolhida ?? null);
     setModoEstado(preferencias.modo_periodo ?? 'mes');
     setTemaEstado(preferencias.tema === 'escuro' ? 'escuro' : 'claro');
+    setLembretesEstado(preferencias.lembretes !== false);
     await carregarCategorias();
   }, [carregarCategorias]);
 
@@ -61,6 +64,13 @@ export function AppProvider({ children }) {
   useEffect(() => {
     colorScheme.set(tema === 'escuro' ? 'dark' : 'light');
   }, [tema]);
+
+  // Celular: reagenda os avisos de vencimento (véspera e dia, às 9h) com o que está no banco.
+  useEffect(() => {
+    if (!temNotificacoes || !usuario || !conta) return;
+    if (!lembretes) { cancelarLembretes().catch(() => {}); return; }
+    api('/lembretes?ate=30').then((r) => agendarLembretes(r.itens)).catch(() => {});
+  }, [usuario, conta, versao, lembretes]);
 
   const valor = useMemo(() => ({
     carregando,
@@ -102,6 +112,16 @@ export function AppProvider({ children }) {
       setModoEstado(novo);
       await api('/auth/preferencias', { metodo: 'PATCH', corpo: { modo_periodo: novo } }).catch(() => {});
     },
+    lembretes,
+    async setLembretes(ligado) {
+      setLembretesEstado(ligado);
+      try {
+        await api('/auth/preferencias', { metodo: 'PATCH', corpo: { lembretes: ligado } });
+      } catch (e) {
+        setLembretesEstado(!ligado);
+        avisar(e.message);
+      }
+    },
     async setTema(novo) {
       const anterior = tema;
       setTemaEstado(novo);
@@ -112,7 +132,7 @@ export function AppProvider({ children }) {
         avisar(e.message);
       }
     },
-  }), [carregando, usuario, contas, conta, categorias, modo, tema, ref, versao, chatAberto, aviso, avisar, carregarCategorias, recarregarUsuario]);
+  }), [carregando, usuario, contas, conta, categorias, modo, tema, lembretes, ref, versao, chatAberto, aviso, avisar, carregarCategorias, recarregarUsuario]);
 
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
 }

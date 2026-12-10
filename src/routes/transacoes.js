@@ -2,6 +2,9 @@ import { Router } from 'express';
 import { db, q, HttpError } from '../db.js';
 import { registrarLog } from '../services/logs.js';
 import { gerarLancamentos } from '../services/recorrencias.js';
+import { competencia } from '../datas.js';
+import { faturaDe, garantirCartao } from '../services/cartoes.js';
+import { garantirMeta } from '../services/metas.js';
 import { SELECT_TRANSACAO, criarTransacao, garantirCategoria } from '../services/transacoes.js';
 import * as v from '../validacao.js';
 
@@ -18,7 +21,21 @@ export function lerTransacao(corpo = {}) {
     data: corpo.data ? v.data(corpo.data) : new Date(),
     status: v.umDe(corpo.status ?? 'pago', ['pago', 'a_pagar'], 'Status'),
     recorrencia: v.umDe(corpo.recorrencia ?? 'unica', ['unica', 'mensal'], 'Repetição'),
+    cartao_id: v.idOpcional(corpo.cartao_id, 'Cartão'),
+    parcelas: corpo.parcelas === undefined || corpo.parcelas === null ? 1 : v.parcelas(corpo.parcelas),
+    meta_id: v.idOpcional(corpo.meta_id, 'Meta'),
   };
+}
+
+// Cartão e meta precisam ser da conta atual. Devolve os dados prontos para criarTransacao.
+export async function completarTransacao(req, dados) {
+  await garantirCategoria(req, dados.categoria_id);
+  if (dados.cartao_id) {
+    if (dados.tipo !== 'saida') throw new HttpError(400, 'Só gastos podem ser no cartão');
+    dados.cartao = await garantirCartao(req, dados.cartao_id);
+  }
+  if (dados.meta_id) await garantirMeta(req, dados.meta_id);
+  return dados;
 }
 
 async function buscar(req, id) {
@@ -62,8 +79,7 @@ router.get('/vencidas', async (req, res) => {
 });
 
 router.post('/', async (req, res) => {
-  const dados = lerTransacao(req.body);
-  await garantirCategoria(req, dados.categoria_id);
+  const dados = await completarTransacao(req, lerTransacao(req.body));
   res.status(201).json(await criarTransacao(req, dados));
 });
 
@@ -80,8 +96,15 @@ router.patch('/:id', async (req, res) => {
     // Manter a categoria de outro membro (lançamento compartilhado) é permitido.
     if (dados.categoria_id !== antes.categoria_id) await garantirCategoria(req, dados.categoria_id);
   }
-  if (corpo.data !== undefined) dados.data = v.data(corpo.data).toISOString();
-  if (corpo.status !== undefined) {
+  if (corpo.data !== undefined) {
+    const data = v.data(corpo.data);
+    dados.data = data.toISOString();
+    // No cartão a data decide a fatura.
+    const cartao = antes.cartao_id ? await q(db.from('cartoes').select('*').eq('id', antes.cartao_id).maybeSingle()) : null;
+    if (cartao) dados.fatura = competencia(faturaDe(cartao, data));
+  }
+  // No cartão quem fica em aberto é a fatura, não a compra.
+  if (corpo.status !== undefined && !antes.cartao_id) {
     dados.status = v.umDe(corpo.status, ['pago', 'a_pagar'], 'Status');
     if (dados.status !== antes.status) dados.pago_em = dados.status === 'pago' ? new Date().toISOString() : null;
   }
@@ -128,11 +151,13 @@ router.post('/:id/reabrir', async (req, res) => {
 router.delete('/:id', async (req, res) => {
   const id = v.id(req.params.id);
   const t = await buscar(req, id);
-  await q(db.from('transacoes').delete().eq('id', id).eq('conta_id', req.conta.id));
+  // Parcela: apaga a compra inteira (todas as parcelas).
+  if (t.compra_id) await q(db.from('transacoes').delete().eq('compra_id', t.compra_id).eq('conta_id', req.conta.id));
+  else await q(db.from('transacoes').delete().eq('id', id).eq('conta_id', req.conta.id));
   await registrarLog(req, 'transacao.excluir', {
     entidade: 'transacao',
     entidadeId: id,
-    detalhes: { descricao: t.descricao, valor: t.valor, tipo: t.tipo, data: t.data },
+    detalhes: { descricao: t.descricao, valor: t.valor, tipo: t.tipo, data: t.data, ...(t.compra_id ? { parcelas: t.parcelas } : {}) },
   });
   res.status(204).end();
 });

@@ -92,6 +92,62 @@ function acharCategoria(palavras, descricao, tipo, categorias, tag) {
   );
 }
 
+// Parcelas: "10x", "10 vezes", "3 parcelas", "parcelado em 3". Sai da frase antes do
+// valor (senão o 3 viraria o valor). Devolve o número de parcelas (1 = à vista).
+function tirarParcelas(tokens, vocab) {
+  const palavras = vocab.parcelas ?? VOCABULARIO_PADRAO.parcelas;
+  const inteiro = (t) => (/^\d{1,2}$/.test(t ?? '') ? Number(t) : null);
+  let n = 1;
+  for (let i = 0; i < tokens.length; i++) {
+    const t = normalizar(tokens[i]);
+    const junto = /^(\d{1,2})(\p{L}+)$/u.exec(t);
+    if (junto && palavras.includes(junto[2])) { n = Number(junto[1]); tokens.splice(i--, 1); continue; }
+    if (!palavras.includes(t)) continue;
+    const antes = i > 0 ? inteiro(tokens[i - 1]) : null;
+    if (antes) { n = antes; tokens.splice(i - 1, 2); i -= 2; continue; }
+    const j = normalizar(tokens[i + 1] ?? '') === 'em' ? i + 2 : i + 1;
+    const depois = inteiro(tokens[j]);
+    if (depois > 1) { n = depois; tokens.splice(i, j - i + 1); i--; continue; }
+    if (t.startsWith('parcelad')) tokens.splice(i--, 1); // "parcelado" sozinho sai; "parcela do carro" fica
+  }
+  return n >= 2 && n <= 48 ? n : 1;
+}
+
+// Cartão pelo nome ("no nubank") ou só "cartão"/"crédito". Tira as palavras da frase.
+function tirarCartao(tokens, vocab, cartoes) {
+  const normais = tokens.map(normalizar);
+  const nomes = cartoes.map((c) => ({ c, partes: normalizar(c.nome).split(/\s+/) }));
+  const genericas = vocab.cartao ?? VOCABULARIO_PADRAO.cartao;
+  const tirar = [];
+  let cartao = null;
+  let generico = false;
+  for (let i = 0; i < normais.length; i++) {
+    const nome = nomes
+      .filter(({ partes }) => partes.every((p, k) => normais[i + k] === p))
+      .sort((a, b) => b.partes.length - a.partes.length)[0];
+    const n = nome ? nome.partes.length : casar(normais, i, genericas);
+    if (!n) continue;
+    if (nome) cartao ??= nome.c;
+    else generico = true;
+    for (let k = 0; k < n; k++) tirar.push(i + k);
+    i += n - 1;
+  }
+  for (const i of tirar.reverse()) tokens.splice(i, 1);
+  if (cartao) return { cartao };
+  if (!generico) return {};
+  if (cartoes.length === 1) return { cartao: cartoes[0] };
+  return cartoes.length ? { cartaoAmbiguo: true } : { semCartao: true };
+}
+
+// Meta cujo nome aparece na descrição ("guardei 200 viagem" -> meta Viagem).
+function acharMeta(palavras, metas) {
+  const normais = palavras.map(normalizar);
+  return metas.find((m) => {
+    const partes = normalizar(m.nome).split(/\s+/);
+    return normais.some((_, i) => partes.every((p, k) => normais[i + k] === p));
+  }) ?? null;
+}
+
 // Quantos tokens a partir de `i` formam uma das expressões da lista (a mais longa); 0 se nenhuma.
 export function casar(normais, i, expressoes = []) {
   let melhor = 0;
@@ -102,7 +158,9 @@ export function casar(normais, i, expressoes = []) {
   return melhor;
 }
 
-export function interpretarMensagem(texto, categorias = [], vocab = VOCABULARIO_PADRAO, textos = TEXTOS_PADRAO) {
+// `extras`: cartões e metas da conta ({ cartoes, metas }), para "no nubank em 3x" e "guardei 200 viagem".
+export function interpretarMensagem(texto, categorias = [], vocab = VOCABULARIO_PADRAO, textos = TEXTOS_PADRAO, extras = {}) {
+  const { cartoes = [], metas = [] } = extras;
   const tokens = tirarIgnoradas(limparFala(String(texto || '').trim().split(/\s+/).filter(Boolean)), vocab);
   if (!tokens.length) return { erro: 'Mensagem vazia', parcial: { tipo: null, valor: null, descricao: null } };
 
@@ -112,6 +170,11 @@ export function interpretarMensagem(texto, categorias = [], vocab = VOCABULARIO_
     tipo = achado.tipo;
     tokens.splice(achado.inicio, achado.tamanho);
   }
+
+  const parcelas = tirarParcelas(tokens, vocab);
+  // Cartão na frase sem tipo ("netflix 55 no nubank"): é gasto.
+  const noCartao = !tipo || tipo === 'saida' ? tirarCartao(tokens, vocab, cartoes) : {};
+  if (!tipo && Object.keys(noCartao).length) tipo = 'saida';
 
   let valor = null;
   for (let i = tokens.length - 1; i >= 0; i--) {
@@ -181,6 +244,11 @@ export function interpretarMensagem(texto, categorias = [], vocab = VOCABULARIO_
     recorrencia: mensal ? 'mensal' : 'unica',
     status: pendente ? 'a_pagar' : 'pago',
     diasAtras,
+    parcelas: mensal ? 1 : parcelas,
+    cartao: noCartao.cartao ?? null,
+    cartaoAmbiguo: Boolean(noCartao.cartaoAmbiguo),
+    semCartao: Boolean(noCartao.semCartao),
+    meta_id: tipo === 'investimento' ? acharMeta(palavras, metas)?.id ?? null : null,
   };
 }
 
@@ -227,14 +295,16 @@ const OPCOES_CORRIGIVEIS = ['mensal', 'pendente', 'ontem', 'anteontem', 'hoje'];
 // com o nome de uma categoria. Devolve { texto, trocas: [{ de, para, significado }] }
 // só se a frase corrigida vira um lançamento completo; senão null.
 // `significado` null = nome de categoria: corrige a frase, mas não entra no vocabulário.
-export function sugerirCorrecoes(texto, categorias = [], vocab = VOCABULARIO_PADRAO) {
+export function sugerirCorrecoes(texto, categorias = [], vocab = VOCABULARIO_PADRAO, extras = {}) {
   const tokens = tirarIgnoradas(limparFala(String(texto || '').trim().split(/\s+/).filter(Boolean)), vocab);
   const normais = tokens.map(normalizar);
   const conhecidas = new Set([
     ...Object.values(vocab).flat(),
     ...(vocab.ignorar ?? VOCABULARIO_PADRAO.ignorar),
+    ...(vocab.parcelas ?? VOCABULARIO_PADRAO.parcelas),
+    ...(vocab.cartao ?? VOCABULARIO_PADRAO.cartao),
     ...LIGACAO,
-    ...categorias.flatMap((c) => normalizar(c.nome).split(/\s+/)),
+    ...[...categorias, ...(extras.cartoes ?? []), ...(extras.metas ?? [])].flatMap((c) => normalizar(c.nome).split(/\s+/)),
   ]);
   const desconhecida = (i) =>
     normais[i].length >= MINIMO && !conhecidas.has(normais[i]) && lerValor(tokens[i]) === null && !tokens[i].startsWith('#');
@@ -255,7 +325,7 @@ export function sugerirCorrecoes(texto, categorias = [], vocab = VOCABULARIO_PAD
   }
 
   const montar = () => tokens.map((t, i) => trocas.get(i)?.para ?? t).join(' ');
-  const lido = interpretarMensagem(montar(), categorias, vocab);
+  const lido = interpretarMensagem(montar(), categorias, vocab, undefined, extras);
   if (lido.erro) return null;
 
   // Categoria escrita errada ("alimetacao" -> Alimentação), se nenhuma bateu.
@@ -275,7 +345,7 @@ export function sugerirCorrecoes(texto, categorias = [], vocab = VOCABULARIO_PAD
 
   if (!trocas.size) return null;
   const corrigido = montar();
-  if (interpretarMensagem(corrigido, categorias, vocab).erro) return null;
+  if (interpretarMensagem(corrigido, categorias, vocab, undefined, extras).erro) return null;
   const unicas = [...new Map([...trocas.values()].map((t) => [t.de, t])).values()];
   return { texto: corrigido, trocas: unicas };
 }

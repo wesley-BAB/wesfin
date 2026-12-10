@@ -45,7 +45,7 @@ export default function Fixas() {
               <View className="flex-1 gap-0.5">
                 <Text className="font-semibold text-tinta" numberOfLines={1}>{r.descricao}</Text>
                 <Text className="text-xs text-tinta-mudo">
-                  Todo dia {r.dia_vencimento}{r.categoria ? ` · ${r.categoria.nome}` : ''}{r.ativo ? '' : ' · encerrada'}
+                  Todo dia {r.dia_vencimento}{r.categoria ? ` · ${r.categoria.nome}` : ''}{r.cartao ? ` · cartão ${r.cartao.nome}` : ''}{r.ativo ? '' : ' · encerrada'}
                 </Text>
               </View>
               <View className="items-end gap-1.5">

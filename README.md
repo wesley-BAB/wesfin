@@ -15,7 +15,9 @@ App financeiro simples, web e celular: entradas, saídas e investimentos, contas
 | Início | Faixa verde com saudação, cartão com gastos, entradas e investimentos do mês, **Registro rápido** (chat) e **Visualizar financeiro** |
 | Financeiro | Saldo do período, entradas, saídas, a pagar, contas vencidas e lançamentos (dia / semana / mês) |
 | Gráficos | Entradas x saídas por dia/hora, gastos por categoria e maiores gastos |
-| Contas mensais | Lançamentos fixos que geram um "a pagar" por mês |
+| Contas mensais | Lançamentos fixos que geram um "a pagar" por mês (ou entram na fatura, se forem no cartão) |
+| Cartões | Limite, fatura atual e faturas em aberto; abrir a fatura mostra as compras e o botão "Paguei a fatura" |
+| Metas | Objetivo com valor e prazo; **Guardar** cria um investimento ligado à meta, **Resgatar** cria uma entrada |
 | Minhas categorias | Cada usuário tem as suas |
 | Compartilhar conta | Convide outro Gmail; crie outras contas (Casa, Empresa…) |
 | Histórico | Quem fez o quê, com data e hora |
@@ -34,6 +36,12 @@ O que o robô sabe fica no banco: `robo_palavras` (que palavra significa tipo, m
 Registro guiado: ao abrir o chat e quando a mensagem não é entendida, a WESIA pergunta em botões o tipo (Gasto/Entrada/Investimento), depois o valor (digitado) e a categoria (botões com as categorias do usuário, ou um nome novo digitado), aproveitando o que já tinha entendido. Os textos ficam em `robo_respostas` (chaves `guia_*`, migração 006).
 
 Frases soltas e aprendizado (migração 007): pronomes e palavras a mais ("eu", "meu", "registra", "anota"...) ficam em `robo_palavras` com o significado `ignorar` e saem da frase; o tipo pode vir em qualquer posição ("eu gastei 50 no monster"). Palavra desconhecida parecida com uma conhecida ("gatei", "mensl", "alimetacao") gera a pergunta "Você quis dizer ...?": no Sim, registra e grava a palavra errada no vocabulário com o mesmo significado (vale para todos; dá para desativar no /admin); no Não, segue com a frase como veio. Nomes de categoria são corrigidos na frase, mas não entram no vocabulário.
+
+Cartões, metas e lembretes (migração 009):
+- **Cartão de crédito:** cada cartão tem dia de fechamento e de vencimento. A compra conta como gasto no dia em que foi feita e entra na fatura do mês do vencimento; compra no dia do fechamento ou depois já cai na fatura seguinte. Quem fica em aberto é a fatura (tabela `faturas`: existe a linha = paga), não a compra. No chat: "gastei 300 mercado no nubank" (pelo nome do cartão) ou "no cartão"/"no crédito" (vale se houver só um cartão; com mais de um, a WESIA pergunta qual). "Netflix 55 mensal no nubank" cria uma conta mensal no cartão.
+- **Parcelas:** "celular 1200 no nubank em 10x", "3 vezes", "parcelado em 5". Cria uma parcela por mês, ligadas por `compra_id`; os centavos que sobram vão na primeira. No cartão cada parcela cai na sua fatura; sem cartão, a primeira segue a situação escolhida e as outras ficam a pagar. Excluir uma parcela apaga a compra inteira.
+- **Metas:** o guardado é a soma dos investimentos com `meta_id` menos as entradas de resgate. No chat: "guardei 200 viagem" (o nome da meta na frase liga o investimento a ela). Comandos: "fatura" (cartões, faturas e limite) e "metas" (progresso).
+- **Lembretes:** contas a pagar/receber e faturas vencendo nos próximos 3 dias (e as atrasadas) aparecem na tela inicial e na primeira mensagem da WESIA. No celular, notificações locais na véspera e no dia do vencimento, às 9h (`expo-notifications`, sem servidor de push), reagendadas a cada abertura do app; dá para desligar no menu ("Avisar contas a vencer", gravado nas preferências no banco).
 
 Consultas (migração 008): "gerar relatório de dezembro" traz entradas, gastos, investimentos, saldo e os maiores gastos do mês; "relatório anual" mostra o ano atual até o mês atual, com uma linha por mês ("relatório de 2025" e "ano passado" também valem); "mostrar entradas de dezembro" lista os lançamentos do tipo pedido ("gastos do mês passado" também). Mês sem ano é o mais recente. Os comandos, períodos e meses são palavras em `robo_palavras` (significados `relatorio`, `listar`, `periodo_ano`, `ano_passado`, `mes_atual`, `mes_passado`, `mes_01`…`mes_12`) e os títulos ficam em `robo_respostas`; tudo treinável no /admin.
 
@@ -61,7 +69,9 @@ A geometria da logo está em `app/src/lib/marca.js` (usada pelo app e pelos íco
 ### 1. Supabase
 No **SQL Editor**, rode em ordem:
 1. [supabase/schema.sql](supabase/schema.sql) (banco novo já sai completo)
-2. Banco criado antes: [migracao_002_categorias_admin.sql](supabase/migracao_002_categorias_admin.sql), [migracao_003_sessoes.sql](supabase/migracao_003_sessoes.sql) e [migracao_004_investimentos.sql](supabase/migracao_004_investimentos.sql) e [migracao_005_robo.sql](supabase/migracao_005_robo.sql)
+2. Banco criado antes: as `supabase/migracao_*.sql` que ainda não rodaram, em ordem.
+
+Ou, com `DATABASE_URL` no `.env` (Supabase > Connect > Session pooler), `npm run migrar` aplica sozinho as migrações pendentes e registra as aplicadas na tabela `migracoes` (cada arquivo numa transação; nada roda duas vezes).
 
 Use a chave **secreta** (`sb_secret_...`) no `.env` da raiz.
 

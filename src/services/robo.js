@@ -31,6 +31,10 @@ export const SIGNIFICADOS = {
   ano_passado: 'Período: ano passado',
   mes_atual: 'Período: este mês',
   mes_passado: 'Período: mês passado',
+  cartao: 'Cartão de crédito (sem dizer qual)',
+  parcelas: 'Parcelas ("3x", "3 vezes")',
+  fatura: 'Comando: faturas dos cartões',
+  metas: 'Comando: minhas metas',
   ...Object.fromEntries(
     ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
       .map((nome, i) => [`mes_${String(i + 1).padStart(2, '0')}`, `Mês: ${nome}`]),
@@ -78,7 +82,7 @@ export async function aprenderPalavras(trocas) {
 // A mensagem inteira é uma das palavras de `significado`? (sim, nao, ajuda, saldo)
 // Aceita ponto no fim, como vem do ditado por voz ("Sim.").
 export function significa(vocab, significado, mensagem) {
-  const lista = vocab[significado] ?? [];
+  const lista = vocab[significado] ?? VOCABULARIO_PADRAO[significado] ?? [];
   const m = normalizar(mensagem);
   return lista.includes(m) || lista.includes(m.replace(/[.!…]+$/u, ''));
 }

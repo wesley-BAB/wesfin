@@ -2,7 +2,7 @@ export const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'curre
 
 const p2 = (n) => String(n).padStart(2, '0');
 const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
-const MESES_LONGOS = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+export const MESES_LONGOS = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 
 export const dataCurta = (d) => `${p2(new Date(d).getDate())} ${MESES[new Date(d).getMonth()]}`;
@@ -30,6 +30,13 @@ export function periodo(modo, ref) {
   const inicio = new Date(d.getFullYear(), d.getMonth(), 1);
   const fim = new Date(d.getFullYear(), d.getMonth() + 1, 1);
   return { inicio, fim, rotulo: `${MESES_LONGOS[d.getMonth()]} ${d.getFullYear()}` };
+}
+
+// '2027-01-01' (competência) -> 'Janeiro 2027'; somarMes('2027-01', -1) -> '2026-12'
+export const rotuloMes = (comp) => `${MESES_LONGOS[Number(comp.slice(5, 7)) - 1]} ${comp.slice(0, 4)}`;
+export function somarMes(mes, n) {
+  const i = Number(mes.slice(0, 4)) * 12 + Number(mes.slice(5, 7)) - 1 + n;
+  return `${Math.floor(i / 12)}-${p2((i % 12) + 1)}`;
 }
 
 export function navegar(modo, ref, passo) {
