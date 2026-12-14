@@ -3,6 +3,7 @@ import { OAuth2Client } from 'google-auth-library';
 import { config } from '../config.js';
 import { db, q, HttpError } from '../db.js';
 import { autenticar, papelNaConta } from '../middleware/auth.js';
+import { resumoDoPlano } from '../services/assinaturas.js';
 import { contasDoUsuario, criarCategoriasPadrao, criarConta } from '../services/contas.js';
 import { registrarLog } from '../services/logs.js';
 import { criarSessao, entregarSessao, gravarCookie, lerToken, revogarSessao } from '../services/sessoes.js';
@@ -63,7 +64,8 @@ router.post('/sair', async (req, res) => {
 
 router.get('/me', autenticar, async (req, res) => {
   const usuario = await q(db.from('usuarios').select('*').eq('id', req.usuario.id).single());
-  res.json({ usuario: publico(usuario), contas: await contasDoUsuario(usuario.id), preferencias: usuario.preferencias ?? {} });
+  const [contas, plano] = await Promise.all([contasDoUsuario(usuario.id), resumoDoPlano(usuario.id)]);
+  res.json({ usuario: publico(usuario), contas, preferencias: usuario.preferencias ?? {}, plano });
 });
 
 // Preferências ficam no banco (conta atual, visão do período e tema), não no navegador.

@@ -16,9 +16,36 @@ export const MENU = [
   { rota: '/metas', titulo: 'Metas', icone: 'target' },
   { rota: '/cambio', titulo: 'Câmbio', icone: 'dollar-sign' },
   { rota: '/categorias', titulo: 'Minhas categorias', icone: 'tag' },
-  { rota: '/compartilhar', titulo: 'Compartilhar conta', icone: 'users' },
+  { rota: '/compartilhar', titulo: 'Compartilhar conta', icone: 'users', plus: true },
   { rota: '/historico', titulo: 'Histórico', icone: 'clock' },
+  { rota: '/assinatura', titulo: 'Minha assinatura', icone: 'star' },
 ];
+
+// Faixa do plano no menu: no grátis, convite para o Plus com os comandos que restam.
+function FaixaPlano({ plano, aoTocar }) {
+  if (plano?.plus) {
+    return (
+      <Pressable onPress={aoTocar} className="mx-1 flex-row items-center gap-2 rounded-2xl bg-marca-claro px-3 py-2.5 active:opacity-80">
+        <Icone nome="star" tamanho={15} cor="marcaTexto" />
+        <Text className="flex-1 text-sm font-semibold text-marca-texto">WESIA Plus ativo</Text>
+        <Icone nome="chevron-right" tamanho={15} cor="marcaTexto" />
+      </Pressable>
+    );
+  }
+  const restam = plano?.uso ? Math.max(0, plano.uso.limite - plano.uso.usados) : null;
+  return (
+    <Pressable onPress={aoTocar} className="mx-1 gap-0.5 rounded-2xl bg-marca px-3.5 py-3 active:bg-marca-escuro">
+      <View className="flex-row items-center gap-2">
+        <Icone nome="zap" tamanho={15} cor="#ffffff" />
+        <Text className="flex-1 text-sm font-bold text-white">Seja WESIA Plus</Text>
+        <Text className="text-xs font-semibold text-white/90">R$ 9,99/mês no anual</Text>
+      </View>
+      <Text className="text-xs text-white/85">
+        {restam === null ? 'WESIA ilimitada e conta compartilhada.' : `${restam} de ${plano.uso.limite} comandos da WESIA este mês. No Plus é ilimitado.`}
+      </Text>
+    </Pressable>
+  );
+}
 
 
 // Foto do Google; se não houver (ou não carregar), a inicial do nome.
@@ -86,7 +113,7 @@ function Chave({ icone, titulo, ligado, onPress }) {
 
 // Menu suspenso: usuário, troca de conta, navegação e sair.
 export function MenuSuspenso({ aberto, aoFechar, lado = 'direita' }) {
-  const { usuario, contas, conta, trocarConta, sair, tema, setTema, lembretes, setLembretes } = useApp();
+  const { usuario, contas, conta, trocarConta, sair, tema, setTema, lembretes, setLembretes, plano, plus } = useApp();
   const caminho = usePathname();
   const insets = useSafeAreaInsets();
   const escuro = tema === 'escuro';
@@ -111,6 +138,8 @@ export function MenuSuspenso({ aberto, aoFechar, lado = 'direita' }) {
               <Text className="text-xs text-tinta-2" numberOfLines={1}>{usuario?.email}</Text>
             </View>
           </View>
+
+          <FaixaPlano plano={plano} aoTocar={() => ir('/assinatura')} />
 
           {contas.length > 1 ? (
             <View className="gap-1.5 border-t border-borda px-3 py-3">
@@ -141,7 +170,8 @@ export function MenuSuspenso({ aberto, aoFechar, lado = 'direita' }) {
                   className={`flex-row items-center gap-3 rounded-2xl px-3 py-2.5 ${ativo ? 'bg-marca-claro' : 'active:bg-fundo'}`}
                 >
                   <Icone nome={m.icone} tamanho={17} cor={ativo ? 'marcaTexto' : 'tinta2'} />
-                  <Text className={`text-[15px] ${ativo ? 'font-semibold text-marca-texto' : 'text-tinta'}`}>{m.titulo}</Text>
+                  <Text className={`flex-1 text-[15px] ${ativo ? 'font-semibold text-marca-texto' : 'text-tinta'}`}>{m.titulo}</Text>
+                  {m.plus && !plus ? <Text className="rounded-full bg-marca-claro px-2 py-0.5 text-[10px] font-bold text-marca-texto">PLUS</Text> : null}
                 </Pressable>
               );
             })}

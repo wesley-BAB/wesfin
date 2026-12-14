@@ -20,9 +20,10 @@ App financeiro simples, web e celular: entradas, saídas e investimentos, contas
 | Metas | Objetivo com valor e prazo; **Guardar** cria um investimento ligado à meta, **Resgatar** cria uma entrada |
 | Câmbio | Calculadora de dólar e euro (moeda ⇄ real, opção com IOF de 3,5%) e cotações do dia. Cotação comercial da [AwesomeAPI](https://docs.awesomeapi.com.br/api-de-moedas) (pública, sem chave), guardada na tabela `cotacoes`: o backend só busca de novo depois de 5 minutos e, se a fonte cair, responde com a última salva. No chat: "dólar", "cotação", "100 dólares", "quanto é 50 euros em reais?" |
 | Minhas categorias | Cada usuário tem as suas |
-| Compartilhar conta | Convide outro Gmail; crie outras contas (Casa, Empresa…) |
+| Compartilhar conta | Convide outro Gmail (WESIA Plus); crie outras contas (Casa, Empresa…) |
+| Minha assinatura | Plano atual, planos do WESIA Plus, pagamento com Pix ou cartão dentro do site e histórico de pagamentos |
 | Histórico | Quem fez o quê, com data e hora |
-| `/admin` | Login próprio (tabela `administradores`), lista e exclusão de usuários |
+| `/admin` | Login próprio (tabela `administradores`), lista e exclusão de usuários, Plus de cortesia |
 
 ### Comandos do registro rápido
 
@@ -43,6 +44,19 @@ Cartões, metas e lembretes (migração 009):
 - **Parcelas:** "celular 1200 no nubank em 10x", "3 vezes", "parcelado em 5". Cria uma parcela por mês, ligadas por `compra_id`; os centavos que sobram vão na primeira. No cartão cada parcela cai na sua fatura; sem cartão, a primeira segue a situação escolhida e as outras ficam a pagar. Excluir uma parcela apaga a compra inteira.
 - **Metas:** o guardado é a soma dos investimentos com `meta_id` menos as entradas de resgate. No chat: "guardei 200 viagem" (o nome da meta na frase liga o investimento a ela). Comandos: "fatura" (cartões, faturas e limite) e "metas" (progresso).
 - **Lembretes:** contas a pagar/receber e faturas vencendo nos próximos 3 dias (e as atrasadas) aparecem na tela inicial e na primeira mensagem da WESIA. No celular, notificações locais na véspera e no dia do vencimento, às 9h (`expo-notifications`, sem servidor de push), reagendadas a cada abertura do app; dá para desligar no menu ("Avisar contas a vencer", gravado nas preferências no banco).
+
+### WESIA Plus (migração 012)
+| | Grátis | Plus (R$ 14,90/mês ou R$ 119,90/ano) |
+|---|---|---|
+| WESIA | 15 comandos por mês | Ilimitada |
+| Compartilhar conta | Não | Sim (quem já foi convidado continua com acesso se o Plus vencer) |
+| Lançamentos na tela, cartões, metas, câmbio | Sim | Sim |
+
+- **Comando da WESIA** = lançamento gravado ou consulta respondida (saldo, relatório, fatura, metas, cotação). Ajuda, perguntas e confirmações não contam. Contagem em `uso_wesia` (função `usar_comando_wesia`, sem corrida); o texto do limite é `limite_wesia` em `robo_respostas`.
+- **Pagamento (Mercado Pago):** Pix avulso pela API de Orders (vale 1 ou 12 meses; QR expira em 30 min) e cartão com renovação automática pela API de Assinaturas (preapproval), com o formulário do Mercado Pago (Card Payment Brick) dentro do site: o número do cartão nunca passa pelo WESFIN. Só pelo site; no app nativo a tela orienta assinar em wesfin.com.br.
+- **Liberação só com confirmação:** o webhook `POST /api/pagamentos/webhook` (e a tela, enquanto espera) consulta o pedido ou a assinatura na API do Mercado Pago com o nosso token; o corpo do aviso nunca é usado como prova. `pago_ate` é recalculado a partir de todos os pagamentos aprovados (encadeados; estorno tira o período). Cartão com renovação ativa tem 3 dias de tolerância. Avisos ficam em `mp_notificacoes`.
+- **Admin:** "Dar Plus" (cortesia, com ou sem data de fim) e "Tirar Plus".
+- **Configuração:** `MP_PUBLIC_KEY`, `MP_ACCESS_TOKEN` e `MP_WEBHOOK_SECRET` no `.env` e no Netlify. No Mercado Pago, cadastre o webhook `https://wesfin.com.br/api/pagamentos/webhook` com os eventos **Order (Mercado Pago)**, **Planos e assinaturas** e **Pagamentos**. No sandbox, a assinatura no cartão exige um comprador de teste (Suas integrações > Contas de teste).
 
 Consultas (migração 008): "gerar relatório de dezembro" traz entradas, gastos, investimentos, saldo e os maiores gastos do mês; "relatório anual" mostra o ano atual até o mês atual, com uma linha por mês ("relatório de 2025" e "ano passado" também valem); "mostrar entradas de dezembro" lista os lançamentos do tipo pedido ("gastos do mês passado" também). Mês sem ano é o mais recente. Os comandos, períodos e meses são palavras em `robo_palavras` (significados `relatorio`, `listar`, `periodo_ano`, `ano_passado`, `mes_atual`, `mes_passado`, `mes_01`…`mes_12`) e os títulos ficam em `robo_respostas`; tudo treinável no /admin.
 
@@ -109,6 +123,10 @@ app/                         Expo + NativeWind
   src/lib/                   api, sessao (web/nativo), formato
 supabase/                    schema e migrações
 ```
+
+## Página pública e SEO
+`/` é uma página em HTML pronto (`site/index.html`), sem depender de JavaScript, com título, descrição, Open Graph (`site/og.png`), dados estruturados (`SoftwareApplication` com preços e `FAQPage`) e perguntas frequentes. Quem tem o cookie de sessão recebe o app no mesmo endereço.
+No build, `scripts/site-publico.mjs` renomeia o app para `app.html` (com `noindex`) e gera `robots.txt`, `sitemap.xml` e `_redirects` (API, telas do app a partir de `app/src/app`, e 404 de verdade para o resto). O `src/server.js` segue as mesmas regras localmente. Para regerar a imagem de compartilhamento: `node scripts/gerar-og.mjs`.
 
 ## Produção
 Sirva sempre por **HTTPS** (o cookie de sessão sai com `Secure` quando `NODE_ENV=production`). `npm run build` + `npm start` servem API e site no mesmo endereço.

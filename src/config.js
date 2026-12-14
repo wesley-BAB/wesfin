@@ -19,4 +19,10 @@ export const config = {
   // Origens liberadas para chamar a API com cookie (ex.: Expo web em desenvolvimento)
   corsOrigens: lista(process.env.CORS_ORIGENS ?? 'http://localhost:8081'),
   tzOffset: process.env.TZ_OFFSET || '-03:00',
+  // Endereço público do site (volta da assinatura no Mercado Pago).
+  siteUrl: process.env.SITE_URL || 'https://wesfin.com.br',
+  // Mercado Pago (WESIA Plus). Sem o token, as rotas de pagamento respondem 503.
+  mpAccessToken: process.env.MP_ACCESS_TOKEN,
+  mpPublicKey: process.env.MP_PUBLIC_KEY,
+  mpWebhookSecret: process.env.MP_WEBHOOK_SECRET,
 };

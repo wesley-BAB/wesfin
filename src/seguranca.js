@@ -1,17 +1,19 @@
 // Cabeçalhos de segurança HTTP. Fonte única: a API (src/app.js), o servidor local
 // (src/server.js) e o Netlify (app/dist/_headers, gerado por scripts/cabecalhos-netlify.mjs).
 
-// O site (build web do Expo). Origens externas: só o login do Google (script, botão em
-// iframe e estilo) e as fotos de perfil do Google.
+// O site (build web do Expo). Origens externas: o login do Google (script, botão em
+// iframe e estilo), as fotos de perfil do Google e o formulário de cartão do Mercado Pago
+// (SDK, campos seguros em iframe, antifraude e imagens das bandeiras).
 // style-src precisa de 'unsafe-inline': o react-native-web cria os estilos em <style> na hora.
+const MP = 'https://*.mercadopago.com https://*.mercadolibre.com https://*.mercadolivre.com https://*.mlstatic.com';
 const CSP_SITE = [
   "default-src 'self'",
-  "script-src 'self' https://accounts.google.com/gsi/client",
-  "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
-  "img-src 'self' data: blob: https://*.googleusercontent.com",
-  "font-src 'self' data:",
-  "connect-src 'self' https://accounts.google.com/gsi/",
-  'frame-src https://accounts.google.com/gsi/',
+  `script-src 'self' https://accounts.google.com/gsi/client https://sdk.mercadopago.com ${MP}`,
+  `style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style ${MP}`,
+  `img-src 'self' data: blob: https://*.googleusercontent.com ${MP}`,
+  `font-src 'self' data: ${MP}`,
+  `connect-src 'self' https://accounts.google.com/gsi/ ${MP}`,
+  `frame-src https://accounts.google.com/gsi/ ${MP}`,
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",

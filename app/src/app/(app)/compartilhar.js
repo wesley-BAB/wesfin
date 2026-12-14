@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
+import { ConvitePlus } from '../../components/Plus';
 import { Avatar } from '../../components/Topo';
 import { Botao, BotaoMini, Cabecalho, Campo, Cartao, FolhaTexto, Pagina } from '../../components/ui';
 import { useApp } from '../../contexto/AppContexto';
@@ -7,7 +8,7 @@ import { api } from '../../lib/api';
 import { confirmar } from '../../lib/confirmar';
 
 export default function Compartilhar() {
-  const { conta, usuario, avisar, recarregarUsuario, trocarConta } = useApp();
+  const { conta, usuario, avisar, recarregarUsuario, trocarConta, plus } = useApp();
   const [membros, setMembros] = useState([]);
   const [email, setEmail] = useState('');
   const [novaConta, setNovaConta] = useState('');
@@ -66,7 +67,12 @@ export default function Compartilhar() {
         acao={dono ? <Botao titulo="Renomear" variante="contorno" icone="edit-2" onPress={() => setRenomeando(true)} /> : null}
       />
 
-      {dono ? (
+      {dono && !plus ? (
+        <ConvitePlus
+          titulo="Compartilhar é do WESIA Plus"
+          texto="Com o Plus você convida quem quiser (cônjuge, sócio, família) e todos lançam na mesma conta, cada um com seu Gmail. Quem já foi convidado continua com acesso."
+        />
+      ) : dono ? (
         <Cartao className="gap-3">
           <Campo rotulo="Convidar por e-mail" value={email} onChangeText={setEmail} placeholder="email@gmail.com" keyboardType="email-address" autoCapitalize="none" onSubmitEditing={convidar} />
           <Botao titulo="Compartilhar" icone="user-plus" onPress={convidar} className="self-start" disabled={!email.trim()} />

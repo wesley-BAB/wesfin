@@ -1,8 +1,10 @@
 import { Router } from 'express';
 import { buscarTodas, db, q, HttpError } from '../db.js';
 import { autenticarAdmin } from '../middleware/auth.js';
+import { darCortesia, planosDosUsuarios, situacaoDoPlano, tirarCortesia } from '../services/assinaturas.js';
 import { registrarLog } from '../services/logs.js';
 import { criarSessao, entregarSessao, gravarCookie, lerToken, revogarSessao } from '../services/sessoes.js';
+import { config } from '../config.js';
 import { conferirSenha } from '../senha.js';
 import * as v from '../validacao.js';
 import treinamentoRobo from './adminRobo.js';
@@ -63,14 +65,39 @@ router.get('/usuarios', async (req, res) => {
   const usuarios = await buscarTodas(() =>
     db.from('usuarios').select('id, nome, email, foto_url, criado_em, ultimo_login').order('criado_em', { ascending: false }).order('id'),
   );
+  const planos = await planosDosUsuarios();
   const lista = await Promise.all(
     usuarios.map(async (u) => ({
       ...u,
+      plano: planos.get(u.id) ?? situacaoDoPlano(null),
       contas: await contar('contas', 'dono_id', u.id),
       lancamentos: await contar('transacoes', 'criado_por', u.id),
     })),
   );
   res.json(lista);
+});
+
+// WESIA Plus de cortesia (sem pagamento). `ate` = AAAA-MM-DD (fim do dia) ou vazio = sem prazo.
+router.post('/usuarios/:id/plus', async (req, res) => {
+  const id = v.id(req.params.id);
+  const usuario = await q(db.from('usuarios').select('id, email').eq('id', id).maybeSingle());
+  if (!usuario) throw new HttpError(404, 'Usuário não encontrado');
+  let ate = null;
+  if (req.body?.ate) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(req.body.ate))) throw new HttpError(400, 'Data inválida (use AAAA-MM-DD)');
+    ate = new Date(`${req.body.ate}T23:59:59${config.tzOffset}`);
+    if (Number.isNaN(ate.getTime()) || ate <= new Date()) throw new HttpError(400, 'A data precisa ser no futuro');
+  }
+  await darCortesia(id, ate?.toISOString() ?? null, req.admin.usuario);
+  await registrarLog(req, 'admin.dar_plus', { entidade: 'usuario', entidadeId: id, detalhes: { admin: req.admin.usuario, email: usuario.email, ate: req.body?.ate ?? null } });
+  res.json({ ok: true });
+});
+
+router.delete('/usuarios/:id/plus', async (req, res) => {
+  const id = v.id(req.params.id);
+  await tirarCortesia(id);
+  await registrarLog(req, 'admin.tirar_plus', { entidade: 'usuario', entidadeId: id, detalhes: { admin: req.admin.usuario } });
+  res.status(204).end();
 });
 
 // Exclui o usuário e, em cascata, as contas das quais é dono (com lançamentos),

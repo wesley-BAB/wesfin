@@ -12,10 +12,43 @@ import { criarTransacao, garantirCategoria } from '../services/transacoes.js';
 import { registrarLog } from '../services/logs.js';
 import { aprenderPalavras, carregarRobo, preencher, significa } from '../services/robo.js';
 import { gerarLancamentos } from '../services/recorrencias.js';
+import { planoDoUsuario, usarComando, usoDaWesia } from '../services/assinaturas.js';
 import * as v from '../validacao.js';
 import { TIPOS } from './transacoes.js';
 
 const router = Router();
+
+// Plano grátis: a WESIA tem um limite de comandos por mês. Conta só o que ela faz
+// (lançamento gravado ou consulta respondida); perguntas e confirmações não contam.
+// Toda resposta do chat leva `uso` para o app mostrar quantos restam.
+router.use(async (req, res, next) => {
+  req.plano = await planoDoUsuario(req.usuario.id);
+  req.uso = req.plano.plus ? null : await usoDaWesia(req.usuario.id);
+  const json = res.json.bind(res);
+  res.json = (corpo) => json(req.uso && corpo && typeof corpo === 'object' && !Array.isArray(corpo) ? { ...corpo, uso: req.uso } : corpo);
+  next();
+});
+
+const semComandos = (req) => Boolean(req.uso) && req.uso.usados >= req.uso.limite;
+
+async function responderLimite(req, res) {
+  const { textos } = await carregarRobo();
+  const renova = req.uso.renova.split('-').reverse().join('/');
+  return res.json({ resposta: preencher(textos.limite_wesia, { limite: req.uso.limite, renova }), limite: true });
+}
+
+// Gasta um comando do plano grátis; false = acabou (já respondeu com o aviso).
+async function gastarComando(req, res) {
+  if (!req.uso) return true;
+  const usados = await usarComando(req.usuario.id);
+  if (usados === null) {
+    req.uso = { ...req.uso, usados: req.uso.limite };
+    await responderLimite(req, res);
+    return false;
+  }
+  req.uso = { ...req.uso, usados };
+  return true;
+}
 
 const brl = (n) => Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -181,6 +214,7 @@ router.get('/categorias-usadas', async (req, res) => {
 router.post('/', async (req, res) => {
   const robo = await carregarRobo();
   const { vocab, textos } = robo;
+  if (semComandos(req)) return responderLimite(req, res);
   if (req.body?.guiado) return registrarGuiado(req, res);
   const mensagem = v.texto(req.body?.mensagem, 'a mensagem', { max: 200 });
 
@@ -203,16 +237,18 @@ router.post('/', async (req, res) => {
     }
   }
 
+  // Consultas: cada resposta gasta um comando no plano grátis.
+  const responder = async (gerar) => (await gastarComando(req, res)) && res.json({ resposta: await gerar() });
   if (significa(vocab, 'ajuda', mensagem)) return res.json({ resposta: textos.ajuda });
-  if (significa(vocab, 'saldo', mensagem)) return res.json({ resposta: await resumoDoMes(req.conta.id) });
-  if (significa(vocab, 'fatura', mensagem)) return res.json({ resposta: await resumoFaturas(req.conta.id, textos) });
-  if (significa(vocab, 'metas', mensagem)) return res.json({ resposta: await resumoMetas(req.conta.id, textos) });
-  if (significa(vocab, 'cotacao', mensagem)) return res.json({ resposta: await respostaCotacao() });
+  if (significa(vocab, 'saldo', mensagem)) return responder(() => resumoDoMes(req.conta.id));
+  if (significa(vocab, 'fatura', mensagem)) return responder(() => resumoFaturas(req.conta.id, textos));
+  if (significa(vocab, 'metas', mensagem)) return responder(() => resumoMetas(req.conta.id, textos));
+  if (significa(vocab, 'cotacao', mensagem)) return responder(() => respostaCotacao());
   const conversao = lerConversao(mensagem);
-  if (conversao) return res.json({ resposta: await respostaConversao(conversao) });
+  if (conversao) return responder(() => respostaConversao(conversao));
   // "gerar relatório de dezembro", "relatório anual", "mostrar entradas de dezembro"
   const consulta = interpretarConsulta(mensagem, vocab, mesAtual());
-  if (consulta) return res.json({ resposta: await responderConsulta(req.conta.id, consulta, textos) });
+  if (consulta) return responder(() => responderConsulta(req.conta.id, consulta, textos));
   return registrar(req, res, robo, mensagem, {});
 });
 
@@ -317,6 +353,7 @@ async function registrarGuiado(req, res) {
 }
 
 async function gravar(req, res, lido, { categoriaCriada = false, confirmacao, aviso } = {}) {
+  if (!(await gastarComando(req, res))) return;
   const data = new Date(Date.now() - lido.diasAtras * 86_400_000);
   const transacao = await criarTransacao(req, { ...lido, data }, 'chat');
 

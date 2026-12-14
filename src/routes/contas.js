@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { db, q, HttpError } from '../db.js';
 import { papelNaConta } from '../middleware/auth.js';
+import { planoDoUsuario } from '../services/assinaturas.js';
 import { contasDoUsuario, criarConta } from '../services/contas.js';
 import { registrarLog } from '../services/logs.js';
 import * as v from '../validacao.js';
@@ -51,6 +52,7 @@ router.get('/:id/membros', async (req, res) => {
 router.post('/:id/membros', async (req, res) => {
   const contaId = v.id(req.params.id);
   await exigirPapel(req, contaId, 'dono');
+  if (!(await planoDoUsuario(req.usuario.id)).plus) throw new HttpError(403, 'Compartilhar a conta é um recurso do WESIA Plus.');
   const email = v.email(req.body?.email);
   const usuario = await q(db.from('usuarios').select('id').eq('email', email).maybeSingle());
   const membro = await q(

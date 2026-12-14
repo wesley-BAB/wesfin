@@ -4,11 +4,19 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Marca, NomeMarca } from '../components/Marca';
 import { Avatar } from '../components/Topo';
 import { TreinamentoIA } from '../components/TreinamentoIA';
-import { Botao, BotaoMini, Campo, Icone, Vazio } from '../components/ui';
+import { Botao, BotaoMini, Campo, FolhaTexto, Icone, Vazio } from '../components/ui';
 import { IconeWesia } from '../components/Wesia';
 import { apiAdmin, entrarAdmin, sairAdmin } from '../lib/api';
 import { confirmar } from '../lib/confirmar';
-import { dataHora } from '../lib/formato';
+import { dataHora, lerCampoData } from '../lib/formato';
+
+const dia = (d) => new Date(d).toLocaleDateString('pt-BR');
+// "Plus · pago até 14/01/2027", "Plus · cortesia sem prazo", "Grátis"
+function rotuloPlano(p) {
+  if (!p?.plus) return p?.status === 'pendente' ? 'Grátis · cartão aguardando' : 'Grátis';
+  if (p.motivo === 'cortesia') return p.cortesia_ate ? `Plus · cortesia até ${dia(p.cortesia_ate)}` : 'Plus · cortesia sem prazo';
+  return `Plus · ${p.forma === 'cartao' ? 'cartão' : 'Pix'} até ${dia(p.pago_ate)}`;
+}
 
 // Área do administrador: login próprio (tabela administradores), sessão no banco.
 export default function Admin() {
@@ -61,6 +69,7 @@ function PainelAdmin({ admin, aoSair }) {
   const [busca, setBusca] = useState('');
   const [aviso, setAviso] = useState(null);
   const [aba, setAba] = useState('usuarios');
+  const [darPlusPara, setDarPlusPara] = useState(null);
   const timerAviso = useRef();
 
   const avisar = useCallback((texto) => {
@@ -84,6 +93,33 @@ function PainelAdmin({ admin, aoSair }) {
     try {
       await apiAdmin(`/usuarios/${u.id}`, { metodo: 'DELETE' });
       avisar('Usuário excluído');
+      carregar();
+    } catch (e) { avisar(e.message); }
+  }
+
+  // Plus sem pagamento. Data vazia = sem prazo.
+  async function darPlus(texto) {
+    const u = darPlusPara;
+    let ate = null;
+    if (texto.trim()) {
+      const d = lerCampoData(texto);
+      if (!d) return avisar('Data inválida. Use DD/MM/AAAA ou deixe vazio.');
+      ate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+    setDarPlusPara(null);
+    try {
+      await apiAdmin(`/usuarios/${u.id}/plus`, { metodo: 'POST', corpo: { ate } });
+      avisar(`WESIA Plus liberado para ${u.nome || u.email}`);
+      carregar();
+    } catch (e) { avisar(e.message); }
+  }
+
+  async function tirarPlus(u) {
+    const ok = await confirmar(`Tirar o Plus de cortesia?`, `${u.nome || u.email} volta ao plano grátis (pagamentos feitos continuam valendo).`, 'Tirar');
+    if (!ok) return;
+    try {
+      await apiAdmin(`/usuarios/${u.id}/plus`, { metodo: 'DELETE' });
+      avisar('Cortesia removida');
       carregar();
     } catch (e) { avisar(e.message); }
   }
@@ -126,7 +162,9 @@ function PainelAdmin({ admin, aoSair }) {
             <View className="flex-row flex-wrap items-end justify-between gap-3">
               <View>
                 <Text className="text-2xl font-bold tracking-tight text-tinta">Usuários do sistema</Text>
-                <Text className="text-sm text-tinta-2">{usuarios.length} cadastrado{usuarios.length === 1 ? '' : 's'}</Text>
+                <Text className="text-sm text-tinta-2">
+                  {usuarios.length} cadastrado{usuarios.length === 1 ? '' : 's'} · {usuarios.filter((u) => u.plano?.plus).length} no Plus
+                </Text>
               </View>
               <TextInput
                 value={busca}
@@ -152,6 +190,12 @@ function PainelAdmin({ admin, aoSair }) {
                     <Info rotulo="Último acesso" valor={u.ultimo_login ? dataHora(u.ultimo_login) : '—'} />
                     <Info rotulo="Contas" valor={u.contas} />
                     <Info rotulo="Lançamentos" valor={u.lancamentos} />
+                    <Info rotulo="Plano" valor={rotuloPlano(u.plano)} destaque={u.plano?.plus} />
+                    {u.plano?.cortesia ? (
+                      <BotaoMini titulo="Tirar Plus" icone="star" onPress={() => tirarPlus(u)} />
+                    ) : (
+                      <BotaoMini titulo="Dar Plus" icone="star" tom="ok" onPress={() => setDarPlusPara(u)} />
+                    )}
                     <BotaoMini titulo="Excluir" icone="trash-2" tom="perigo" onPress={() => excluir(u)} />
                   </View>
                 ))}
@@ -162,6 +206,13 @@ function PainelAdmin({ admin, aoSair }) {
           </>
         )}
       </ScrollView>
+      <FolhaTexto
+        visivel={Boolean(darPlusPara)}
+        titulo={`Dar WESIA Plus${darPlusPara ? ` para ${darPlusPara.nome || darPlusPara.email}` : ''}`}
+        rotulo="Até (DD/MM/AAAA). Deixe vazio para sem prazo."
+        aoFechar={() => setDarPlusPara(null)}
+        aoSalvar={darPlus}
+      />
     </SafeAreaView>
   );
 }
@@ -173,9 +224,9 @@ const AbaAdmin = ({ ativa, onPress, titulo, icone }) => (
   </Pressable>
 );
 
-const Info = ({ rotulo, valor }) => (
+const Info = ({ rotulo, valor, destaque }) => (
   <View className="min-w-[90px]">
     <Text className="text-[10px] font-semibold uppercase tracking-wider text-tinta-mudo">{rotulo}</Text>
-    <Text className="text-sm text-tinta">{valor}</Text>
+    <Text className={`text-sm ${destaque ? 'font-semibold text-marca-texto' : 'text-tinta'}`}>{valor}</Text>
   </View>
 );

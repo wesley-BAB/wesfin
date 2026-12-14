@@ -40,7 +40,7 @@ const ATALHOS = [
 // Tela inicial: faixa verde animada com o saldo, resumo do mês, atalhos, câmbio,
 // o que vence em breve e as metas. O registro rápido também é o botão flutuante.
 export default function Inicio() {
-  const { usuario, conta, versao, avisar, ocultar, setOcultar, setChatAberto } = useApp();
+  const { usuario, conta, versao, avisar, ocultar, setOcultar, setChatAberto, plano } = useApp();
   const insets = useSafeAreaInsets();
   const [menu, setMenu] = useState(false);
   const [t, setT] = useState(null);
@@ -179,6 +179,12 @@ export default function Inicio() {
           ))}
         </ScrollView>
 
+        {plano && !plano.plus ? (
+          <Surgir atraso={520}>
+            <ConvitePlusInicio uso={plano.uso} />
+          </Surgir>
+        ) : <PlusVencendo plano={plano} />}
+
         {lembretes.length ? (
           <Surgir atraso={550}>
             <Lembretes itens={lembretes} valor={valor} />
@@ -250,6 +256,51 @@ export default function Inicio() {
 
 // Contas e faturas vencendo nos próximos dias (e as atrasadas). Conta: dá baixa ali mesmo;
 // fatura: abre a tela de cartões.
+// Plano grátis: quanto da WESIA já foi usado no mês e o convite para o Plus.
+function ConvitePlusInicio({ uso }) {
+  const restam = uso ? Math.max(0, uso.limite - uso.usados) : null;
+  return (
+    <Apertavel onPress={() => router.push('/assinatura')} escala={0.98} accessibilityLabel="Conhecer o WESIA Plus">
+      <LinearGradient colors={['#1f7d3b', '#2bb35f']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: 24, padding: 20, gap: 10 }}>
+        <View className="flex-row items-center gap-2">
+          <Icone nome="zap" tamanho={16} cor="#ffffff" />
+          <Text className="flex-1 font-bold text-white">WESIA Plus</Text>
+          <Text className="rounded-full bg-white/20 px-2.5 py-1 text-xs font-semibold text-white">R$ 9,99/mês no anual</Text>
+        </View>
+        <Text className="text-sm leading-5 text-white/90">
+          {restam === 0
+            ? 'Seus comandos grátis da WESIA acabaram este mês. Com o Plus ela fica ilimitada.'
+            : 'WESIA ilimitada por texto e voz, e conta compartilhada com quem você quiser.'}
+        </Text>
+        {uso ? (
+          <View className="gap-1.5">
+            <BarraAnimada pct={(uso.usados / uso.limite) * 100} cor="#ffffff" fundo="bg-white/25" atraso={600} />
+            <Text className="text-xs text-white/85">{uso.usados} de {uso.limite} comandos grátis usados este mês</Text>
+          </View>
+        ) : null}
+      </LinearGradient>
+    </Apertavel>
+  );
+}
+
+// Plus pago no Pix não renova sozinho: avisa na última semana.
+function PlusVencendo({ plano }) {
+  if (!plano?.plus || plano.motivo !== 'pago' || plano.renova || !plano.pago_ate) return null;
+  const dias = Math.ceil((new Date(plano.pago_ate) - Date.now()) / 86_400_000);
+  if (dias > 7) return null;
+  return (
+    <Surgir atraso={520}>
+      <Apertavel onPress={() => router.push('/assinatura')} escala={0.98} className="flex-row items-center gap-3 rounded-3xl border border-pendente/40 bg-pendente-fundo p-4">
+        <Icone nome="star" tamanho={18} cor="pendente" />
+        <Text className="flex-1 text-sm text-pendente-texto">
+          Seu WESIA Plus vence {dias <= 0 ? 'hoje' : dias === 1 ? 'amanhã' : `em ${dias} dias`}. Renove com Pix para não perder a WESIA ilimitada.
+        </Text>
+        <Icone nome="chevron-right" tamanho={16} cor="pendente" />
+      </Apertavel>
+    </Surgir>
+  );
+}
+
 function Lembretes({ itens, valor }) {
   const { avisar, atualizarDados } = useApp();
   return (

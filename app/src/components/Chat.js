@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { router } from 'expo-router';
 import { Animated, Easing, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../contexto/AppContexto';
@@ -83,7 +84,13 @@ const mensagem = (texto, autor, extra = {}) => ({ id: proximoId++, texto, autor,
 
 // Lançamento rápido em formato de conversa (estilo mensageiro).
 export function Chat() {
-  const { chatAberto, setChatAberto, conta, categorias, atualizarDados, carregarCategorias } = useApp();
+  const { chatAberto, setChatAberto, conta, categorias, atualizarDados, carregarCategorias, plano, setUso } = useApp();
+  // Plano grátis: comandos da WESIA que restam no mês (null = Plus, sem limite).
+  const restam = plano && !plano.plus && plano.uso ? Math.max(0, plano.uso.limite - plano.uso.usados) : null;
+  const assinar = () => {
+    setChatAberto(false);
+    router.push('/assinatura');
+  };
   const [mensagens, setMensagens] = useState([]);
   const [inicio, setInicio] = useState(INICIO_PADRAO);
   const [texto, setTexto] = useState('');
@@ -110,6 +117,7 @@ export function Chat() {
     api('/chat/inicio')
       .catch(() => INICIO_PADRAO)
       .then((r) => {
+        if (r.uso) setUso(r.uso);
         const textos = { ...INICIO_PADRAO, ...r, guia: { ...INICIO_PADRAO.guia, ...r.guia } };
         setInicio(textos);
         setMensagens(conversaInicial(textos));
@@ -172,10 +180,11 @@ export function Chat() {
     setEnviando(true);
     try {
       const r = await api('/chat', { metodo: 'POST', corpo });
+      if (r.uso) setUso(r.uso);
       // Respondeu a pergunta com sim/não aceito? Senão ela fica encerrada e os botões somem de ação.
       if (pergunta) marcar(pergunta.id, r.confirmacao ?? 'encerrada');
       const extra = r.pergunta ? { pergunta: r.pergunta, original: r.original ?? corpo.mensagem } : {};
-      dizer(r.resposta, { erro: r.erro, transacao: r.transacao, ...extra });
+      dizer(r.resposta, { erro: r.erro, transacao: r.transacao, limite: r.limite, ...extra });
       if (r.guia) perguntar(r.guia); // não entendeu: segue perguntando só o que falta
       if (r.transacao) {
         celebrar(r.transacao.tipo);
@@ -341,7 +350,9 @@ export function Chat() {
               {enviando ? (
                 <Text className="text-xs italic text-white/90">digitando…</Text>
               ) : (
-                <Text className="text-xs text-white/90">online · {conta?.nome}</Text>
+                <Text className="text-xs text-white/90">
+                  online · {conta?.nome}{restam !== null ? ` · ${restam} de ${plano.uso.limite} comandos` : ''}
+                </Text>
               )}
             </View>
             <Pressable onPress={() => setChatAberto(false)} className="h-9 w-9 items-center justify-center rounded-full active:bg-white/20">
@@ -367,6 +378,12 @@ export function Chat() {
                     <Text className={`text-sm font-bold ${m.desfeito ? 'text-tinta-mudo' : 'text-marca-texto'}`}>{m.desfeito ? 'Desfeito' : 'Desfazer'}</Text>
                   </Pressable>
                 ) : null}
+                {m.limite ? (
+                  <Pressable onPress={assinar} className="mt-2 flex-row items-center justify-center gap-2 self-start rounded-full bg-zap-escuro px-4 py-2 active:opacity-80">
+                    <Icone nome="zap" tamanho={14} cor="#ffffff" />
+                    <Text className="text-sm font-semibold text-white">Assinar o WESIA Plus</Text>
+                  </Pressable>
+                ) : null}
                 {m.pergunta ? <BotoesPergunta m={m} aoResponder={responder} /> : null}
                 {m.guia ? <OpcoesGuia m={m} {...opcoesDoGuia(m)} aoEscolher={escolher} aoMais={setSeletor} aoCancelar={cancelarGuia} /> : null}
                 <View className="mt-0.5 flex-row items-center gap-1 self-end">
@@ -389,6 +406,15 @@ export function Chat() {
           </ScrollView>
 
           {voz.ouvindo ? <Ouvindo aoCancelar={voz.cancelar} /> : null}
+          {restam !== null && restam <= 5 ? (
+            <Pressable onPress={assinar} className="mx-2 mt-2 flex-row items-center gap-2 rounded-2xl bg-cartao px-3 py-2 active:opacity-80 sm:mx-6">
+              <Icone nome="zap" tamanho={14} cor="#2e9d4f" />
+              <Text className="flex-1 text-xs text-tinta-2">
+                {restam === 0 ? 'Seus comandos grátis deste mês acabaram.' : `Restam ${restam} comando${restam === 1 ? '' : 's'} grátis este mês.`}
+              </Text>
+              <Text className="text-xs font-bold text-zap-escuro">Assinar Plus</Text>
+            </Pressable>
+          ) : null}
           <View className="flex-row items-center gap-2 px-2 pt-2 sm:px-6" style={{ paddingBottom: Math.max(insets.bottom, 8) }}>
             <TextInput
               ref={campo}

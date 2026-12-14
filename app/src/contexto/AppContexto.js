@@ -19,6 +19,7 @@ export function AppProvider({ children }) {
   const [tema, setTemaEstado] = useState('claro');
   const [lembretes, setLembretesEstado] = useState(true); // notificações de vencimento no celular
   const [ocultar, setOcultarEstado] = useState(false); // valores escondidos na tela inicial (olhinho)
+  const [plano, setPlano] = useState(null); // WESIA Plus ou grátis (com o uso da WESIA no mês)
   const [ref, setRef] = useState(() => new Date());
   const [versao, setVersao] = useState(0); // muda quando um lançamento é criado/alterado
   const [chatAberto, setChatAberto] = useState(false);
@@ -35,7 +36,7 @@ export function AppProvider({ children }) {
     setCategorias(await api('/categorias'));
   }, []);
 
-  const aplicarDados = useCallback(async ({ usuario: u, contas: cs, preferencias = {} }) => {
+  const aplicarDados = useCallback(async ({ usuario: u, contas: cs, preferencias = {}, plano: p = null }) => {
     const escolhida = cs.find((c) => c.id === preferencias.conta_atual) ?? cs.find((c) => c.papel === 'dono') ?? cs[0];
     definirContaAtual(escolhida?.id ?? null);
     setUsuario(u);
@@ -45,6 +46,7 @@ export function AppProvider({ children }) {
     setTemaEstado(preferencias.tema === 'escuro' ? 'escuro' : 'claro');
     setLembretesEstado(preferencias.lembretes !== false);
     setOcultarEstado(preferencias.ocultar_valores === true);
+    setPlano(p);
     await carregarCategorias();
   }, [carregarCategorias]);
 
@@ -91,6 +93,16 @@ export function AppProvider({ children }) {
     setChatAberto,
     carregarCategorias,
     recarregarUsuario,
+    plano,
+    plus: Boolean(plano?.plus),
+    setPlano,
+    // A WESIA devolve o uso a cada resposta: atualiza o contador sem recarregar tudo.
+    setUso: (uso) => setPlano((p) => (p && uso ? { ...p, uso } : p)),
+    async recarregarPlano() {
+      const r = await api('/auth/me');
+      setPlano(r.plano ?? null);
+      return r.plano;
+    },
     atualizarDados: () => setVersao((v) => v + 1),
     async entrar(credential) {
       await entrarComGoogle(credential);
@@ -139,7 +151,7 @@ export function AppProvider({ children }) {
         avisar(e.message);
       }
     },
-  }), [carregando, usuario, contas, conta, categorias, modo, tema, lembretes, ocultar, ref, versao, chatAberto, aviso, avisar, carregarCategorias, recarregarUsuario]);
+  }), [carregando, usuario, contas, conta, categorias, modo, tema, lembretes, ocultar, plano, ref, versao, chatAberto, aviso, avisar, carregarCategorias, recarregarUsuario]);
 
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
 }

@@ -1,0 +1,45 @@
+<!doctype html>
+<!-- Fonte da imagem de compartilhamento (og.png, 1200x630). Para regerar:
+     node scripts/gerar-og.mjs  (abre esta página no Edge sem janela e salva site/og.png) -->
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <style>
+    html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; }
+    body { font-family: "Segoe UI", system-ui, Arial, sans-serif; color: #fff; background: linear-gradient(135deg, #7bd04f 0%, #2bb35f 45%, #1f9a52 100%); position: relative; }
+    .bolha { position: absolute; border-radius: 50%; background: rgba(255, 255, 255, .12); }
+    .conteudo { position: absolute; inset: 0; display: grid; grid-template-columns: 640px 1fr; align-items: center; padding: 0 70px; gap: 40px; }
+    .marca { display: flex; align-items: center; gap: 16px; font-weight: 800; letter-spacing: .14em; font-size: 34px; margin-bottom: 30px; }
+    .marca img { width: 74px; }
+    h1 { font-size: 62px; line-height: 1.05; letter-spacing: -.02em; margin: 0 0 22px; }
+    p { font-size: 27px; margin: 0; color: rgba(255, 255, 255, .92); line-height: 1.35; }
+    .celular { background: #fff; color: #151b18; border-radius: 30px; overflow: hidden; box-shadow: 0 30px 70px -20px rgba(0, 0, 0, .4); }
+    .barra { background: #1f7d3b; color: #fff; padding: 18px 22px; font-weight: 700; font-size: 22px; }
+    .conversa { background: #eef8ef; padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+    .msg { max-width: 86%; padding: 12px 16px; border-radius: 18px; font-size: 21px; line-height: 1.35; }
+    .eu { align-self: flex-end; background: #dcf5d9; border-top-right-radius: 4px; }
+    .ela { align-self: flex-start; background: #fff; border-top-left-radius: 4px; }
+    .ela b { color: #1f7d3b; }
+  </style>
+</head>
+<body>
+  <div class="bolha" style="width:520px;height:520px;right:-160px;top:-220px"></div>
+  <div class="bolha" style="width:300px;height:300px;left:-110px;bottom:-150px"></div>
+  <div class="conteudo">
+    <div>
+      <div class="marca"><img src="../app/assets/marca/marca-fundo-escuro.svg" alt=""><span>WESFIN</span></div>
+      <h1>Controle financeiro com assistente de IA</h1>
+      <p>Anote gastos falando ou escrevendo. Cartões, faturas, metas e contas do mês. Grátis para começar.</p>
+    </div>
+    <div class="celular">
+      <div class="barra">WESIA</div>
+      <div class="conversa">
+        <div class="msg eu">gastei 52 no mercado</div>
+        <div class="msg ela">Saída de <b>R$ 52,00</b> registrada · Alimentação</div>
+        <div class="msg eu">saldo</div>
+        <div class="msg ela">Saldo livre: <b>R$ 2.582,60</b></div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

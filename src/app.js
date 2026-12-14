@@ -13,6 +13,8 @@ import lembretesRoutes from './routes/lembretes.js';
 import cotacoesRoutes from './routes/cotacoes.js';
 import logsRoutes from './routes/logs.js';
 import adminRoutes from './routes/admin.js';
+import assinaturaRoutes from './routes/assinatura.js';
+import webhookMercadoPago from './routes/webhookMercadoPago.js';
 import { CABECALHOS_API } from './seguranca.js';
 
 // A API em si. Roda local por src/server.js e no Netlify por netlify/functions/api.mjs.
@@ -59,6 +61,8 @@ app.use('/api/cotacoes', autenticar, cotacoesRoutes);
 app.use('/api/chat', autenticar, exigirConta, chatRoutes);
 app.use('/api/logs', autenticar, exigirConta, logsRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/assinatura', autenticar, assinaturaRoutes);
+app.use('/api/pagamentos/webhook', webhookMercadoPago);
 app.use('/api', (req, res) => res.status(404).json({ erro: 'Rota não encontrada' }));
 
 app.use((err, req, res, next) => {

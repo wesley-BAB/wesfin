@@ -87,6 +87,8 @@ export const TEXTOS_PADRAO = {
   sem_cartao: 'Você ainda não tem cartão cadastrado. Cadastre em Cartões, no menu, e me mande de novo.',
   sem_metas: 'Nenhuma meta ainda. Crie em Metas, no menu.',
   lembrete_inicio: 'Fique de olho:\n{itens}',
+  // Plano grátis.
+  limite_wesia: 'Você usou os {limite} comandos grátis da WESIA deste mês.\nCom o WESIA Plus ela fica ilimitada, por texto e voz. Enquanto isso, dá para lançar normalmente pela tela de Registros. Seus comandos grátis voltam em {renova}.',
 };
 
 // Descrição de cada texto, mostrada no /admin (a mesma da migração).
@@ -106,4 +108,5 @@ export const DESCRICOES_PADRAO = {
   sem_cartao: 'Disse "cartão" sem nenhum cartão cadastrado',
   sem_metas: 'Comando "metas" sem nenhuma meta',
   lembrete_inicio: 'Ao abrir o chat, se há contas ou faturas vencendo; {itens} = a lista',
+  limite_wesia: 'Plano grátis sem comandos da WESIA no mês; {limite} e {renova} (data)',
 };
