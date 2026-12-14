@@ -1,10 +1,13 @@
 // Depois do build web: monta a parte pública do site em app/dist.
 //   index.html  -> app.html (o app, com noindex) e site/index.html vira a página inicial
-//   404.html, og.png, logos, ícone e verificação do Search Console; robots.txt e sitemap.xml
+//   guias (site/guias.mjs), 404.html, og.png, logos, ícone, manifest e verificação do Search Console;
+//   robots.txt e sitemap.xml
 //   _redirects: API, "/" com cookie de sessão -> app, telas do app -> app, resto -> 404
-import { copyFileSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { COOKIE_SESSAO, rotasDoApp } from '../src/siteRotas.js';
+import { GUIAS } from '../site/guias.mjs';
+import { paginaGuia, paginaListaGuias } from '../site/modelo-guia.mjs';
 
 const SITE = 'https://wesfin.com.br';
 const dist = (arquivo) => new URL(`../app/dist/${arquivo}`, import.meta.url);
@@ -15,7 +18,33 @@ renameSync(dist('index.html'), dist('app.html'));
 const app = readFileSync(dist('app.html'), 'utf8');
 writeFileSync(dist('app.html'), app.replace('<head>', '<head><meta name="robots" content="noindex, nofollow" />'));
 
-copyFileSync(raiz('site/index.html'), dist('index.html'));
+// Página inicial com os 3 guias mais recentes.
+const recentes = [...GUIAS].sort((a, b) => b.publicado.localeCompare(a.publicado)).slice(0, 3);
+const cartoesGuias = recentes
+  .map((g) => `          <a class="guia" href="/guias/${g.slug}/"><strong>${g.titulo}</strong><span>${g.resumo}</span><em>Ler guia →</em></a>`)
+  .join('\n');
+writeFileSync(dist('index.html'), readFileSync(raiz('site/index.html'), 'utf8').replace('<!-- GUIAS -->', cartoesGuias));
+
+// Guias: /guias/ e /guias/<slug>/
+mkdirSync(dist('guias'), { recursive: true });
+writeFileSync(dist('guias/index.html'), paginaListaGuias(GUIAS));
+for (const guia of GUIAS) {
+  mkdirSync(dist(`guias/${guia.slug}`), { recursive: true });
+  writeFileSync(dist(`guias/${guia.slug}/index.html`), paginaGuia(guia, GUIAS));
+}
+copyFileSync(raiz('site/guias.css'), dist('guias.css'));
+
+writeFileSync(dist('site.webmanifest'), JSON.stringify({
+  name: 'WESFIN – Controle financeiro',
+  short_name: 'WESFIN',
+  description: 'Controle financeiro com a assistente WESIA.',
+  lang: 'pt-BR',
+  start_url: '/',
+  display: 'standalone',
+  background_color: '#f6f6f3',
+  theme_color: '#2e9d4f',
+  icons: [{ src: '/apple-touch-icon.png', sizes: '1024x1024', type: 'image/png', purpose: 'any' }],
+}, null, 2));
 copyFileSync(raiz('site/404.html'), dist('404.html'));
 copyFileSync(raiz('site/og.png'), dist('og.png'));
 // Verificação do Google Search Console (arquivo google<código>.html na raiz).
@@ -37,9 +66,15 @@ writeFileSync(dist('robots.txt'), [
 ].join('\n'));
 
 const hoje = new Date().toISOString().slice(0, 10);
+const ultimoGuia = GUIAS.map((g) => g.atualizado).sort().at(-1);
+const enderecos = [
+  { loc: `${SITE}/`, lastmod: hoje, prioridade: '1.0' },
+  { loc: `${SITE}/guias/`, lastmod: ultimoGuia, prioridade: '0.8' },
+  ...GUIAS.map((g) => ({ loc: `${SITE}/guias/${g.slug}/`, lastmod: g.atualizado, prioridade: '0.7' })),
+];
 writeFileSync(dist('sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>${SITE}/</loc><lastmod>${hoje}</lastmod><changefreq>weekly</changefreq><priority>1.0</priority></url>
+${enderecos.map((e) => `  <url><loc>${e.loc}</loc><lastmod>${e.lastmod}</lastmod><priority>${e.prioridade}</priority></url>`).join('\n')}
 </urlset>
 `);
 
@@ -52,4 +87,4 @@ writeFileSync(dist('_redirects'), [
   '',
 ].join('\n'));
 
-console.log(`app/dist: página pública, 404, robots.txt, sitemap.xml e _redirects (${rotas.length} telas do app)`);
+console.log(`app/dist: página pública, ${GUIAS.length} guias, 404, robots.txt, sitemap.xml e _redirects (${rotas.length} telas do app)`);

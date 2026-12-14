@@ -10,6 +10,7 @@
   <meta name="theme-color" content="#2e9d4f">
   <link rel="icon" href="/favicon.ico">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
 
   <meta property="og:type" content="website">
   <meta property="og:locale" content="pt_BR">
@@ -31,7 +32,22 @@
     "@context": "https://schema.org",
     "@graph": [
       {
+        "@type": "Organization",
+        "@id": "https://wesfin.com.br/#organizacao",
+        "name": "WESFIN",
+        "url": "https://wesfin.com.br/",
+        "logo": "https://wesfin.com.br/apple-touch-icon.png"
+      },
+      {
+        "@type": "WebSite",
+        "name": "WESFIN",
+        "url": "https://wesfin.com.br/",
+        "inLanguage": "pt-BR",
+        "publisher": { "@id": "https://wesfin.com.br/#organizacao" }
+      },
+      {
         "@type": "SoftwareApplication",
+        "publisher": { "@id": "https://wesfin.com.br/#organizacao" },
         "name": "WESFIN",
         "url": "https://wesfin.com.br/",
         "applicationCategory": "FinanceApplication",
@@ -198,6 +214,18 @@
     .confianca h3 { margin: 0 0 4px; font-size: 16px; }
     .confianca p { margin: 0; color: var(--tinta-2); font-size: 14.5px; }
 
+    /* Guias */
+    .guias { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    @media (max-width: 880px) { .guias { grid-template-columns: 1fr; } }
+    .guia { display: flex; flex-direction: column; gap: 8px; background: var(--cartao); border: 1px solid var(--borda); border-radius: 24px; padding: 24px; text-decoration: none; transition: border-color .15s ease, transform .15s ease; }
+    .guia:hover { border-color: var(--marca); transform: translateY(-2px); }
+    .guia strong { font-size: 17px; line-height: 1.3; }
+    .guia span { color: var(--tinta-2); font-size: 15px; }
+    .guia em { color: var(--marca-texto); font-size: 14px; font-style: normal; font-weight: 700; margin-top: auto; }
+    .ver-guias { text-align: center; margin: 28px 0 0; }
+    .ver-guias a { color: var(--marca-texto); font-weight: 700; text-decoration: none; }
+    @media (prefers-reduced-motion: reduce) { .guia { transition: none; } .guia:hover { transform: none; } }
+
     /* Perguntas */
     .perguntas { max-width: 760px; margin: 0 auto; display: grid; gap: 10px; }
     details { background: var(--cartao); border: 1px solid var(--borda); border-radius: 18px; padding: 0 20px; }
@@ -232,6 +260,7 @@
       <nav aria-label="Seções">
         <a class="so-largo" href="#recursos">Recursos</a>
         <a class="so-largo" href="#precos">Preços</a>
+        <a class="so-largo" href="/guias/">Guias</a>
         <a class="so-largo" href="#perguntas">Dúvidas</a>
         <a class="botao primario" href="/login">Entrar</a>
       </nav>
@@ -380,6 +409,20 @@
       </div>
     </section>
 
+    <section id="guias">
+      <div class="largura">
+        <div class="titulo-secao">
+          <span class="sobre">Guias</span>
+          <h2>Aprenda a organizar o seu dinheiro</h2>
+          <p>Conteúdo prático e gratuito sobre gastos do mês, cartão de crédito, reserva de emergência e finanças a dois.</p>
+        </div>
+        <div class="guias">
+<!-- GUIAS -->
+        </div>
+        <p class="ver-guias"><a href="/guias/">Ver todos os guias →</a></p>
+      </div>
+    </section>
+
     <section id="perguntas">
       <div class="largura">
         <div class="titulo-secao">
@@ -411,7 +454,7 @@
   <footer>
     <div class="largura">
       <span>© WESFIN · Controle financeiro pessoal</span>
-      <span><a href="#recursos">Recursos</a> · <a href="#precos">Preços</a> · <a href="#perguntas">Dúvidas</a> · <a href="/login">Entrar</a></span>
+      <span><a href="#recursos">Recursos</a> · <a href="#precos">Preços</a> · <a href="/guias/">Guias</a> · <a href="#perguntas">Dúvidas</a> · <a href="/login">Entrar</a></span>
     </div>
   </footer>
 </body>

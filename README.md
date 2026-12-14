@@ -128,5 +128,7 @@ supabase/                    schema e migrações
 `/` é uma página em HTML pronto (`site/index.html`), sem depender de JavaScript, com título, descrição, Open Graph (`site/og.png`), dados estruturados (`SoftwareApplication` com preços e `FAQPage`) e perguntas frequentes. Quem tem o cookie de sessão recebe o app no mesmo endereço.
 No build, `scripts/site-publico.mjs` renomeia o app para `app.html` (com `noindex`) e gera `robots.txt`, `sitemap.xml` e `_redirects` (API, telas do app a partir de `app/src/app`, e 404 de verdade para o resto). O `src/server.js` segue as mesmas regras localmente. Para regerar a imagem de compartilhamento: `node scripts/gerar-og.mjs`.
 
+**Guias** (`/guias/` e `/guias/<slug>/`): artigos sobre finanças pessoais em `site/guias.mjs`, montados por `site/modelo-guia.mjs` com dados estruturados `Article` e `BreadcrumbList`. Para publicar um guia novo, acrescente um item em `GUIAS`: ele entra sozinho na lista, no sitemap e nos 3 cartões da página inicial (os mais recentes).
+
 ## Produção
 Sirva sempre por **HTTPS** (o cookie de sessão sai com `Secure` quando `NODE_ENV=production`). `npm run build` + `npm start` servem API e site no mesmo endereço.

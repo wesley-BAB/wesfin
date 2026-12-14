@@ -1,6 +1,6 @@
 import { router, usePathname } from 'expo-router';
 import { useState } from 'react';
-import { Image, Modal, Pressable, Text, View } from 'react-native';
+import { Image, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../contexto/AppContexto';
 import { temNotificacoes } from '../lib/notificacoes';
@@ -94,13 +94,13 @@ export function Topo() {
   );
 }
 
-function Chave({ icone, titulo, ligado, onPress }) {
+function Chave({ icone, titulo, ligado, onPress, borda = true }) {
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="switch"
       accessibilityState={{ checked: ligado }}
-      className="flex-row items-center gap-3 rounded-2xl border-t border-borda px-3 py-3 active:bg-fundo"
+      className={`flex-row items-center gap-3 rounded-2xl px-3 py-3 active:bg-fundo ${borda ? 'border-t border-borda' : ''}`}
     >
       <Icone nome={icone} tamanho={17} />
       <Text className="flex-1 text-[15px] text-tinta">{titulo}</Text>
@@ -108,6 +108,74 @@ function Chave({ icone, titulo, ligado, onPress }) {
         <View className="h-5 w-5 rounded-full bg-white shadow-sm" />
       </View>
     </Pressable>
+  );
+}
+
+// Computador: barra lateral fixa com marca, contas, navegação, plano, tema e usuário.
+export function BarraLateral() {
+  const { usuario, contas, conta, trocarConta, sair, tema, setTema, plano, plus } = useApp();
+  const caminho = usePathname();
+  const escuro = tema === 'escuro';
+
+  return (
+    <View className="w-[264px] border-r border-borda bg-cartao">
+      <Pressable onPress={() => router.push('/')} className="flex-row items-center gap-2.5 px-6 pb-5 pt-6">
+        <Marca altura={30} />
+        <NomeMarca tamanho={17} />
+      </Pressable>
+
+      <ScrollView className="flex-1" contentContainerClassName="gap-1 px-3 pb-4">
+        {contas.length > 1 ? (
+          <View className="mb-2 gap-1.5 rounded-2xl bg-fundo p-3">
+            <Text className="text-[11px] font-semibold uppercase tracking-wider text-tinta-mudo">Conta</Text>
+            <View className="flex-row flex-wrap gap-1.5">
+              {contas.map((c) => (
+                <Pressable
+                  key={c.id}
+                  onPress={() => trocarConta(c.id)}
+                  className={`rounded-full border px-3 py-1 ${c.id === conta?.id ? 'border-marca bg-marca-claro' : 'border-borda bg-cartao'}`}
+                >
+                  <Text className={`text-xs ${c.id === conta?.id ? 'font-semibold text-marca-texto' : 'text-tinta-2'}`}>{c.nome}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        ) : null}
+
+        {MENU.map((m) => {
+          const ativo = m.rota === caminho;
+          return (
+            <Pressable
+              key={m.rota}
+              onPress={() => router.push(m.rota)}
+              className={`flex-row items-center gap-3 rounded-xl px-3 py-2.5 ${ativo ? 'bg-marca-claro' : 'hover:bg-fundo active:bg-fundo'}`}
+            >
+              <Icone nome={m.icone} tamanho={17} cor={ativo ? 'marcaTexto' : 'tinta2'} />
+              <Text className={`flex-1 text-[14.5px] ${ativo ? 'font-semibold text-marca-texto' : 'text-tinta'}`}>{m.titulo}</Text>
+              {m.plus && !plus ? <Text className="rounded-full bg-marca-claro px-2 py-0.5 text-[10px] font-bold text-marca-texto">PLUS</Text> : null}
+            </Pressable>
+          );
+        })}
+
+        <View className="mt-3">
+          <FaixaPlano plano={plano} aoTocar={() => router.push('/assinatura')} />
+        </View>
+      </ScrollView>
+
+      <View className="gap-1 border-t border-borda p-3">
+        <Chave icone={escuro ? 'moon' : 'sun'} titulo="Modo escuro" ligado={escuro} onPress={() => setTema(escuro ? 'claro' : 'escuro')} borda={false} />
+        <View className="flex-row items-center gap-3 rounded-2xl px-3 py-2">
+          <Avatar usuario={usuario} tamanho={34} />
+          <View className="min-w-0 flex-1">
+            <Text className="text-sm font-semibold text-tinta" numberOfLines={1}>{usuario?.nome}</Text>
+            <Text className="text-xs text-tinta-mudo" numberOfLines={1}>{usuario?.email}</Text>
+          </View>
+          <Pressable onPress={sair} accessibilityLabel="Sair" className="h-9 w-9 items-center justify-center rounded-full hover:bg-saida-fundo active:bg-saida-fundo">
+            <Icone nome="log-out" tamanho={16} cor="saida" />
+          </Pressable>
+        </View>
+      </View>
+    </View>
   );
 }
 

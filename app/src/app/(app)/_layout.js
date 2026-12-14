@@ -1,16 +1,19 @@
 import { Redirect, Slot, usePathname } from 'expo-router';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 import { Chat } from '../../components/Chat';
-import { Topo } from '../../components/Topo';
+import { BarraLateral, Topo } from '../../components/Topo';
 import { IconeWesia } from '../../components/Wesia';
 import { useApp } from '../../contexto/AppContexto';
+import { useTelaLarga } from '../../lib/tela';
 
 // Área logada: topo com menu suspenso, conteúdo e o chat de registro rápido.
 // A tela inicial tem o próprio topo (faixa verde), por isso fica sem a barra.
+// No computador, a barra lateral fixa substitui o topo em todas as telas.
 export default function LayoutApp() {
   const { usuario, carregando, setChatAberto } = useApp();
   const caminho = usePathname();
   const inicio = caminho === '/';
+  const largo = useTelaLarga();
 
   if (carregando) {
     return (
@@ -22,8 +25,8 @@ export default function LayoutApp() {
   if (!usuario) return <Redirect href="/login" />;
 
   return (
-    <View className="flex-1 bg-fundo">
-      {inicio ? null : <Topo />}
+    <View className={`flex-1 bg-fundo ${largo ? 'flex-row' : ''}`}>
+      {largo ? <BarraLateral /> : inicio ? null : <Topo />}
       <View className="flex-1">
         <Slot />
       </View>
