@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { db, q, HttpError } from '../db.js';
+import { buscarTodas, db, q, HttpError } from '../db.js';
 import { competencia, mesAtual } from '../datas.js';
 import { registrarLog } from '../services/logs.js';
 import * as v from '../validacao.js';
@@ -8,12 +8,13 @@ import { garantirCategoria } from '../services/transacoes.js';
 const router = Router();
 
 router.get('/', async (req, res) => {
-  const lista = await q(
+  const lista = await buscarTodas(() =>
     db.from('recorrencias')
       .select('*, categoria:categorias(id, nome, cor), cartao:cartoes(id, nome, cor)')
       .eq('conta_id', req.conta.id)
       .order('ativo', { ascending: false })
-      .order('dia_vencimento'),
+      .order('dia_vencimento')
+      .order('id'),
   );
   res.json(lista);
 });

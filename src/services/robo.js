@@ -1,4 +1,4 @@
-import { db } from '../db.js';
+import { buscarTodas, db } from '../db.js';
 import { normalizar } from './parser.js';
 import { TEXTOS_PADRAO, VOCABULARIO_PADRAO } from './robo-padrao.js';
 
@@ -45,19 +45,21 @@ export const SIGNIFICADOS = {
 export async function carregarRobo() {
   if (cache && Date.now() - cache.em < VALIDADE_MS) return cache.dados;
 
-  const [palavras, respostas] = await Promise.all([
-    db.from('robo_palavras').select('significado, palavra').eq('ativo', true),
-    db.from('robo_respostas').select('chave, texto'),
-  ]);
-  if (palavras.error || respostas.error) {
+  let palavras, respostas;
+  try {
+    [palavras, respostas] = await Promise.all([
+      buscarTodas(() => db.from('robo_palavras').select('significado, palavra').eq('ativo', true).order('id')),
+      buscarTodas(() => db.from('robo_respostas').select('chave, texto').order('chave')),
+    ]);
+  } catch (e) {
     // Tabelas ainda não criadas (migração 005): segue com o padrão.
-    console.warn('[robo] usando conhecimento padrão:', (palavras.error ?? respostas.error).message);
+    console.warn('[robo] usando conhecimento padrão:', e.message);
     return { vocab: VOCABULARIO_PADRAO, textos: TEXTOS_PADRAO };
   }
 
   const vocab = {};
-  for (const { significado, palavra } of palavras.data) (vocab[significado] ??= []).push(normalizar(palavra));
-  const textos = { ...TEXTOS_PADRAO, ...Object.fromEntries(respostas.data.map((r) => [r.chave, r.texto])) };
+  for (const { significado, palavra } of palavras) (vocab[significado] ??= []).push(normalizar(palavra));
+  const textos = { ...TEXTOS_PADRAO, ...Object.fromEntries(respostas.map((r) => [r.chave, r.texto])) };
 
   // Vocabulário: só o do banco (desativar uma palavra lá tira ela do robô).
   // Textos: o padrão cobre apenas chaves que não existirem na tabela.

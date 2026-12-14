@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { db, q } from '../db.js';
+import { buscarTodas, db, q } from '../db.js';
 import { intervaloMesAtual, mesAtual, pad, partesLocais } from '../datas.js';
 import { cartoesDaConta, resumoCartoes } from '../services/cartoes.js';
 import { NOMES_MES, interpretarConsulta } from '../services/consultas.js';
@@ -22,8 +22,8 @@ const brl = (n) => Number(n).toLocaleString('pt-BR', { style: 'currency', curren
 async function resumoDoMes(contaId) {
   const { inicio, fim } = intervaloMesAtual();
   await gerarLancamentos(contaId, new Date(new Date(fim).getTime() - 1));
-  const lista = await q(
-    db.from('transacoes').select('tipo, valor, status').eq('conta_id', contaId).gte('data', inicio).lt('data', fim),
+  const lista = await buscarTodas(() =>
+    db.from('transacoes').select('tipo, valor, status').eq('conta_id', contaId).gte('data', inicio).lt('data', fim).order('id'),
   );
   const soma = (filtro) => lista.filter(filtro).reduce((t, x) => t + Number(x.valor), 0);
   const entradas = soma((x) => x.tipo === 'entrada' && x.status === 'pago');

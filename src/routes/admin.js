@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { db, q, HttpError } from '../db.js';
+import { buscarTodas, db, q, HttpError } from '../db.js';
 import { autenticarAdmin } from '../middleware/auth.js';
 import { registrarLog } from '../services/logs.js';
 import { criarSessao, entregarSessao, gravarCookie, lerToken, revogarSessao } from '../services/sessoes.js';
@@ -60,8 +60,8 @@ async function contar(tabela, campo, valor) {
 }
 
 router.get('/usuarios', async (req, res) => {
-  const usuarios = await q(
-    db.from('usuarios').select('id, nome, email, foto_url, criado_em, ultimo_login').order('criado_em', { ascending: false }),
+  const usuarios = await buscarTodas(() =>
+    db.from('usuarios').select('id, nome, email, foto_url, criado_em, ultimo_login').order('criado_em', { ascending: false }).order('id'),
   );
   const lista = await Promise.all(
     usuarios.map(async (u) => ({

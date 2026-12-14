@@ -1,11 +1,10 @@
-import { db, q, HttpError } from '../db.js';
+import { buscarTodas, db, q, HttpError } from '../db.js';
 import { competencia, mesAtual, partesLocais, vencimento } from '../datas.js';
 import { diasDaFatura, faturaDaCompra, somarMeses } from './fatura.js';
 
 // Cartões de crédito da conta. A fatura de um mês é a soma das compras com
 // `fatura` naquele mês; paga = existe a linha em `faturas`.
 
-const POR_PAGINA = 1000;
 const MESES_HISTORICO = 24; // faturas mais antigas que isso não entram no limite usado
 
 export const cartoesDaConta = (contaId) =>
@@ -28,20 +27,8 @@ export function datasDaFatura(cartao, mes) {
 
 const mesDeCompetencia = (texto) => ({ ano: Number(texto.slice(0, 4)), mes: Number(texto.slice(5, 7)) });
 
-async function comprasDosCartoes(ids, desde) {
-  const todas = [];
-  for (let de = 0; ; de += POR_PAGINA) {
-    const pagina = await q(
-      db.from('transacoes')
-        .select('cartao_id, fatura, valor')
-        .in('cartao_id', ids)
-        .gte('fatura', desde)
-        .range(de, de + POR_PAGINA - 1),
-    );
-    todas.push(...pagina);
-    if (pagina.length < POR_PAGINA) return todas;
-  }
-}
+const comprasDosCartoes = (ids, desde) =>
+  buscarTodas(() => db.from('transacoes').select('cartao_id, fatura, valor').in('cartao_id', ids).gte('fatura', desde).order('id'));
 
 // Cada cartão com o limite usado (faturas em aberto), a fatura atual e as faturas em aberto.
 export async function resumoCartoes(contaId) {
@@ -81,13 +68,13 @@ export async function resumoCartoes(contaId) {
 export async function detalharFatura(cartao, mes) {
   const comp = competencia(mes);
   const [itens, paga] = await Promise.all([
-    q(
+    buscarTodas(() =>
       db.from('transacoes')
         .select('id, descricao, valor, data, parcela, parcelas, categoria:categorias(id, nome, cor)')
         .eq('cartao_id', cartao.id)
         .eq('fatura', comp)
         .order('data')
-        .limit(2000),
+        .order('id'),
     ),
     q(db.from('faturas').select('paga_em').eq('cartao_id', cartao.id).eq('competencia', comp).maybeSingle()),
   ]);

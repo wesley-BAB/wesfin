@@ -1,5 +1,5 @@
 import { config } from '../config.js';
-import { db, q } from '../db.js';
+import { buscarTodas, db } from '../db.js';
 import { competencia, indiceMes, mesDoIndice, pad, partesLocais } from '../datas.js';
 import { NOMES_MES } from './consultas.js';
 import { gerarLancamentos } from './recorrencias.js';
@@ -12,7 +12,6 @@ const brl = (n) => Number(n).toLocaleString('pt-BR', { style: 'currency', curren
 const ROTULO_TIPO = { saida: 'Gastos', entrada: 'Entradas', investimento: 'Investimentos' };
 const SINAL = { saida: '−', entrada: '+', investimento: '↗' };
 const LIMITE_LISTA = 40; // linhas na lista; o total sempre considera tudo
-const POR_PAGINA = 1000; // máximo que o Supabase devolve por consulta
 
 const maiuscula = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -24,21 +23,17 @@ function intervalo({ ano, mes, meses }) {
   };
 }
 
-async function lancamentos(contaId, { inicio, fim }, tipo) {
-  const todos = [];
-  for (let de = 0; ; de += POR_PAGINA) {
-    let consulta = db.from('transacoes')
+function lancamentos(contaId, { inicio, fim }, tipo) {
+  return buscarTodas(() => {
+    const consulta = db.from('transacoes')
       .select('tipo, valor, status, data, descricao, parcela, parcelas, categoria:categorias(nome), cartao:cartoes(nome)')
       .eq('conta_id', contaId)
       .gte('data', inicio)
       .lt('data', fim)
       .order('data')
-      .range(de, de + POR_PAGINA - 1);
-    if (tipo) consulta = consulta.eq('tipo', tipo);
-    const pagina = await q(consulta);
-    todos.push(...pagina);
-    if (pagina.length < POR_PAGINA) return todos;
-  }
+      .order('id');
+    return tipo ? consulta.eq('tipo', tipo) : consulta;
+  });
 }
 
 export async function responderConsulta(contaId, { acao, tipo, periodo }, textos) {

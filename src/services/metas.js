@@ -1,4 +1,4 @@
-import { db, q, HttpError } from '../db.js';
+import { buscarTodas, db, q, HttpError } from '../db.js';
 
 // Metas (viagem, reserva de emergência...). O guardado não é digitado: é a soma
 // dos investimentos ligados à meta menos as entradas de resgate, todos pagos.
@@ -12,8 +12,8 @@ export async function garantirMeta(req, id) {
 export async function metasDaConta(contaId) {
   const metas = await q(db.from('metas').select('*').eq('conta_id', contaId).order('criado_em'));
   if (!metas.length) return [];
-  const movimentos = await q(
-    db.from('transacoes').select('meta_id, tipo, valor').in('meta_id', metas.map((m) => m.id)).eq('status', 'pago').limit(10000),
+  const movimentos = await buscarTodas(() =>
+    db.from('transacoes').select('meta_id, tipo, valor').in('meta_id', metas.map((m) => m.id)).eq('status', 'pago').order('id'),
   );
   return metas.map((m) => {
     const guardado = movimentos

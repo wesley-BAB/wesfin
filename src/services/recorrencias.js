@@ -1,4 +1,4 @@
-import { db, q } from '../db.js';
+import { buscarTodas, db, q } from '../db.js';
 import { competencia, indiceDeCompetencia, indiceMes, mesAtual, mesDoIndice, partesLocais, vencimento } from '../datas.js';
 import { faturaDe } from './cartoes.js';
 
@@ -9,7 +9,7 @@ const MESES_FUTUROS = 12;
 // `gerado_ate` só avança, então um lançamento excluído pelo usuário não volta.
 export async function gerarLancamentos(contaId, ate) {
   const alvo = Math.min(indiceMes(partesLocais(ate)), indiceMes(mesAtual()) + MESES_FUTUROS);
-  const recorrencias = await q(db.from('recorrencias').select('*, cartao:cartoes(*)').eq('conta_id', contaId).eq('ativo', true));
+  const recorrencias = await buscarTodas(() => db.from('recorrencias').select('*, cartao:cartoes(*)').eq('conta_id', contaId).eq('ativo', true).order('id'));
 
   for (const { cartao, ...r } of recorrencias) {
     const ultimoGerado = r.gerado_ate ? indiceDeCompetencia(r.gerado_ate) : indiceDeCompetencia(r.inicio) - 1;

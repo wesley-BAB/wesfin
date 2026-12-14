@@ -123,6 +123,11 @@ function Vocabulario({ dados, recarregar, avisar }) {
         placeholderTextColor={cores.mudo}
         className="w-full max-w-[360px] rounded-full border border-borda bg-cartao px-4 py-2.5 text-sm text-tinta"
       />
+      <Text className="-mt-3 px-1 text-xs text-tinta-mudo">
+        {termo ? `${filtradas.length} de ` : ''}
+        {(dados.total_palavras ?? dados.palavras.length).toLocaleString('pt-BR')} palavras no vocabulário
+        {dados.total_palavras != null && dados.total_palavras !== dados.palavras.length ? ` (só ${dados.palavras.length} carregadas)` : ''}
+      </Text>
 
       {filtradas.length ? (
         significados

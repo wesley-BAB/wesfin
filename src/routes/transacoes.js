@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { db, q, HttpError } from '../db.js';
+import { buscarTodas, db, q, HttpError } from '../db.js';
 import { registrarLog } from '../services/logs.js';
 import { gerarLancamentos } from '../services/recorrencias.js';
 import { competencia } from '../datas.js';
@@ -50,14 +50,14 @@ router.get('/', async (req, res) => {
   const fim = v.data(req.query.fim, 'Data final');
   if (fim <= inicio) throw new HttpError(400, 'Período inválido');
   await gerarLancamentos(req.conta.id, new Date(fim.getTime() - 1));
-  const lista = await q(
+  const lista = await buscarTodas(() =>
     db.from('transacoes')
       .select(SELECT_TRANSACAO)
       .eq('conta_id', req.conta.id)
       .gte('data', inicio.toISOString())
       .lt('data', fim.toISOString())
       .order('data', { ascending: false })
-      .limit(2000),
+      .order('id', { ascending: false }),
   );
   res.json(lista);
 });
