@@ -25,4 +25,11 @@ export const config = {
   mpAccessToken: process.env.MP_ACCESS_TOKEN,
   mpPublicKey: process.env.MP_PUBLIC_KEY,
   mpWebhookSecret: process.env.MP_WEBHOOK_SECRET,
+  // Fallback da WESIA por LLM (desligado por padrão): só sugere, o usuário confirma.
+  llm: {
+    ligado: process.env.WESIA_LLM === '1',
+    provedor: process.env.WESIA_LLM_PROVEDOR || 'anthropic',
+    chave: process.env.ANTHROPIC_API_KEY,
+    modelo: process.env.WESIA_LLM_MODELO || 'claude-opus-5-5',
+  },
 };

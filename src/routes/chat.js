@@ -6,11 +6,15 @@ import { NOMES_MES, interpretarConsulta } from '../services/consultas.js';
 import { lembretesDaConta } from '../services/lembretes.js';
 import { metasDaConta } from '../services/metas.js';
 import { responderConsulta } from '../services/relatorios.js';
-import { cotacoes } from '../services/cotacoes.js';
-import { interpretarMensagem, lerValor, normalizar, sugerirCorrecoes } from '../services/parser.js';
+import { FONTE_NOME, cotacaoDe, cotacoes } from '../services/cotacoes.js';
+import { MOEDAS_WESIA, lerConversao, lerPedidoCotacao } from '../services/moedas.js';
+import { calcularConfianca, interpretarMensagem, normalizar, sugerirCorrecoes } from '../services/parser.js';
+import { eventoDaPergunta, lerResposta, precisaConfirmar } from '../services/confirmacao.js';
 import { criarTransacao, garantirCategoria } from '../services/transacoes.js';
 import { registrarLog } from '../services/logs.js';
 import { aprenderPalavras, carregarRobo, preencher, significa } from '../services/robo.js';
+import { eventoDoErro, registrarDesfecho, registrarNaFila } from '../services/aprendizado.js';
+import { interpretarComLlm, llmLigado } from '../services/llm.js';
 import { gerarLancamentos } from '../services/recorrencias.js';
 import { planoDoUsuario, usarComando, usoDaWesia } from '../services/assinaturas.js';
 import * as v from '../validacao.js';
@@ -121,25 +125,29 @@ async function resumoMetas(contaId, textos) {
   })].join('\n');
 }
 
-// Comando "dólar"/"cotação" e conversão rápida ("100 dólares", "50 euros em reais").
-const NOME_MOEDA = { USD: 'Dólar', EUR: 'Euro' };
+// Comando "dólar"/"cotação", outras moedas ("cotação do bitcoin", "libra hoje") e
+// conversão rápida ("100 dólares", "50 euros em reais"). Sempre com fonte e horário.
 const pct = (n) => `${n >= 0 ? '▲' : '▼'} ${Math.abs(n).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`;
+// Moedas que valem centavos (peso argentino, iene) precisam de mais casas.
+const reais = (n) => (Math.abs(n) >= 1 ? brl(n) : `R$ ${n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 6 })}`);
+function rodapeFonte(c) {
+  const p = partesLocais(new Date(c.cotado_em));
+  const fora = c.desatualizada ? ' (fonte fora do ar, última salva)' : '';
+  return `Fonte: ${FONTE_NOME}, cotação comercial de ${pad(p.dia)}/${pad(p.mes)} às ${pad(p.hora)}:${pad(p.minuto)}${fora}.`;
+}
 async function respostaCotacao() {
   const lista = await cotacoes();
-  const linhas = lista.map((c) => `${NOME_MOEDA[c.moeda]}: ${brl(c.venda)} (${pct(c.variacao)} hoje)`);
-  const fonte = lista[0].desatualizada ? ' (fonte fora do ar, última salva)' : '';
-  return [...linhas, `Cotação comercial${fonte} de ${diaMes(lista[0].cotado_em)}. Calculadora em Câmbio, no menu.`].join('\n');
+  const linhas = lista.map((c) => `${MOEDAS_WESIA[c.moeda].nome}: ${reais(c.venda)} (${pct(c.variacao)} hoje)`);
+  return [...linhas, `${rodapeFonte(lista[0])} Calculadora em Câmbio, no menu.`].join('\n');
 }
-function lerConversao(mensagem) {
-  const m = /^(?:quanto (?:e|da|sao|custa) )?r?\$?\s*([\d.,]+)\s*(dolar|dolares|usd|euro|euros|eur)(?: em reais)?\??$/.exec(normalizar(mensagem));
-  if (!m) return null;
-  const valor = lerValor(m[1]);
-  return valor ? { valor, moeda: m[2].startsWith('e') ? 'EUR' : 'USD' } : null;
+async function respostaMoeda({ moeda }) {
+  const c = await cotacaoDe(moeda);
+  return `${MOEDAS_WESIA[moeda].nome}: ${reais(c.venda)} (${pct(c.variacao)} hoje)\n${rodapeFonte(c)}`;
 }
 async function respostaConversao({ valor, moeda }) {
-  const c = (await cotacoes()).find((x) => x.moeda === moeda);
-  const simbolo = moeda === 'USD' ? 'US$' : '€';
-  return `${simbolo} ${valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} = ${brl(valor * c.compra)}\nCotação comercial: ${brl(c.compra)} (${pct(c.variacao)} hoje). Para comprar a moeda: ${brl(valor * c.venda)}.`;
+  const c = await cotacaoDe(moeda);
+  const qtd = valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 8 });
+  return `${MOEDAS_WESIA[moeda].simbolo} ${qtd} = ${reais(valor * c.compra)}\nCotação comercial: ${reais(c.compra)} (${pct(c.variacao)} hoje). Para comprar a moeda: ${reais(valor * c.venda)}.\n${rodapeFonte(c)}`;
 }
 
 // Se o parser não achou categoria, reaproveita a de um lançamento anterior do
@@ -212,7 +220,7 @@ router.get('/categorias-usadas', async (req, res) => {
 });
 
 router.post('/', async (req, res) => {
-  const robo = await carregarRobo();
+  const robo = await carregarRobo(req.usuario.id); // globais + as que este usuário ensinou
   const { vocab, textos } = robo;
   if (semComandos(req)) return responderLimite(req, res);
   if (req.body?.guiado) return registrarGuiado(req, res);
@@ -231,10 +239,15 @@ router.post('/', async (req, res) => {
   // e é tratada como mensagem nova; sem `confirmacao` na volta, o app desativa os botões.
   if (req.body?.confirmando) {
     const original = v.texto(req.body.confirmando, 'a mensagem original', { max: 200 });
-    const resposta = typeof req.body.resposta === 'boolean'
-      ? req.body.resposta
-      : significa(vocab, 'sim', mensagem) ? true : significa(vocab, 'nao', mensagem) ? false : null;
-    if (req.body.correcao) {
+    const resposta = lerResposta(vocab, req.body, mensagem);
+    // Cada Sim/Não vira dado rotulado na fila de aprendizado.
+    if (resposta !== null) await registrarDesfecho(original, eventoDaPergunta(req.body), resposta);
+    if (req.body.confirmar) {
+      // "Entendi saída de R$ 400,00 em Mercado. Confirma?"
+      if (resposta !== null && req.body.sugestao_id) return registrarSugestao(req, res, robo, v.id(req.body.sugestao_id, 'sugestão'), resposta);
+      if (resposta === true) return registrar(req, res, robo, original, { semCorrecao: true, confirmacao: 'sim' });
+      if (resposta === false) return res.json({ resposta: textos.cancelado, confirmacao: 'nao' });
+    } else if (req.body.correcao) {
       // "Você quis dizer...?": sim registra a frase corrigida e aprende as palavras;
       // não segue com a frase como veio (a sugestão é ignorada).
       if (resposta === true) return registrarCorrigido(req, res, robo, original);
@@ -253,6 +266,8 @@ router.post('/', async (req, res) => {
   if (significa(vocab, 'fatura', mensagem)) return responder(() => resumoFaturas(req.conta.id, textos));
   if (significa(vocab, 'metas', mensagem)) return responder(() => resumoMetas(req.conta.id, textos));
   if (significa(vocab, 'cotacao', mensagem)) return responder(() => respostaCotacao());
+  const pedidoCotacao = lerPedidoCotacao(mensagem);
+  if (pedidoCotacao) return responder(() => respostaMoeda(pedidoCotacao));
   const conversao = lerConversao(mensagem);
   if (conversao) return responder(() => respostaConversao(conversao));
   // "gerar relatório de dezembro", "relatório anual", "mostrar entradas de dezembro"
@@ -280,6 +295,11 @@ async function registrar(req, res, { vocab, textos }, mensagem, { criarCategoria
   if (!semCorrecao) {
     const sugestao = sugerirCorrecoes(mensagem, categorias, vocab, extras);
     if (sugestao) {
+      const troca = sugestao.trocas.find((t) => t.significado) ?? sugestao.trocas[0];
+      await registrarNaFila({
+        usuarioId: req.usuario.id, frase: mensagem, tipoEvento: 'correcao_ortografica',
+        significado: troca?.significado ?? null, palavra: troca?.de ?? null, parcial: { motivo: `quis dizer: ${sugestao.texto}` },
+      });
       return res.json({
         resposta: preencher(textos.pergunta_correcao, { frase: sugestao.texto }),
         pergunta: { correcao: true },
@@ -297,19 +317,55 @@ async function registrar(req, res, { vocab, textos }, mensagem, { criarCategoria
     return res.json({ resposta: preencher(textos.cartao_qual, { exemplo, cartoes: nomes.join(', ') }), confirmacao });
   }
   if (lido.erro) {
+    const { tipo, valor, descricao } = lido.parcial;
+    // Fallback por LLM (desligado por padrão): só sugere; o usuário confirma antes de gravar.
+    const sugestao = llmLigado() ? await interpretarComLlm(mensagem, categorias) : null;
+    await registrarNaFila({
+      usuarioId: req.usuario.id, frase: mensagem, tipoEvento: eventoDoErro(lido.parcial),
+      parcial: sugestao
+        ? { tipo: sugestao.tipo, valor: sugestao.valor, categoria: sugestao.categoria_sugerida, data: sugestao.data, confianca: sugestao.confianca, origem: 'llm' }
+        : { tipo, valor, confianca: lido.confianca, origem: 'parser' },
+    });
+    if (sugestao) return perguntarSugestao(req, res, textos, mensagem, sugestao, categorias, confirmacao);
     // Não entendeu: o app segue com o registro guiado (botões), perguntando só o que falta.
     // Sem tipo nem valor não parece um lançamento, então a descrição não é aproveitada.
-    const { tipo, valor, descricao } = lido.parcial;
     const guia = { tipo, valor, descricao: tipo || valor ? descricao : null };
     return res.json({ resposta: textos.guia_nao_entendi, guia, confirmacao });
   }
 
   if (categoriaId) lido.categoria_id = categoriaId;
-  lido.categoria_id ??= await categoriaPorHistorico(req, lido.descricao, lido.tipo);
+  if (!lido.categoria_id) {
+    lido.categoria_id = await categoriaPorHistorico(req, lido.descricao, lido.tipo);
+    if (lido.categoria_id) lido.confianca = calcularConfianca({ ...lido.sinais, categoriaOrigem: 'historico' });
+  }
+  // Depois do Não a criar a categoria ela não existia; se agora existe, a pergunta era
+  // outra (app antigo respondendo uma confirmação): Não = cancelar.
+  if (escolherCategoria && lido.categoria_id) return res.json({ resposta: textos.cancelado, confirmacao });
+
+  // Fase 2: confiança média ou frase ambígua confirma antes de gravar. Não pergunta de
+  // novo quando a pessoa já respondeu algo nesta frase (Sim, correção, categoria escolhida).
+  if (precisaConfirmar(lido, { confirmacao, categoriaId })) {
+    const categoria = categorias.find((c) => c.id === lido.categoria_id);
+    await registrarNaFila({
+      usuarioId: req.usuario.id, frase: mensagem, tipoEvento: 'ambiguidade',
+      parcial: { tipo: lido.tipo, valor: lido.valor, categoria: categoria?.nome, data: dataRelativa(lido.diasAtras), confianca: lido.confianca, motivo: lido.ambiguidade ?? 'confianca_media', origem: 'parser' },
+    });
+    return res.json({
+      resposta: preencher(textos.confirmar_lancamento, { lancamento: descreverLancamento(lido, categoria?.nome) }),
+      pergunta: { confirmar: true },
+      original: mensagem,
+    });
+  }
 
   // A categoria precisa existir: sem ela, pergunta antes de gravar.
   let categoriaCriada = false;
   if (!lido.categoria_id) {
+    if (!escolherCategoria && !criarCategoria) {
+      await registrarNaFila({
+        usuarioId: req.usuario.id, frase: mensagem, tipoEvento: 'categoria_desconhecida', palavra: lido.categoriaSugerida,
+        parcial: { tipo: lido.tipo, valor: lido.valor, categoria: lido.categoriaSugerida, confianca: lido.confianca, origem: 'parser' },
+      });
+    }
     if (escolherCategoria) {
       const doTipo = categorias.filter((c) => c.tipo === lido.tipo || c.tipo === 'ambos');
       if (!doTipo.length) return res.json({ resposta: textos.cancelado, confirmacao });
@@ -334,13 +390,82 @@ async function registrar(req, res, { vocab, textos }, mensagem, { criarCategoria
 async function registrarCorrigido(req, res, robo, original) {
   const sugestao = sugerirCorrecoes(original, await categoriasDoUsuario(req), robo.vocab, await extrasDaConta(req));
   if (!sugestao) return registrar(req, res, robo, original, { semCorrecao: true, confirmacao: 'sim' });
-  const aprendidas = await aprenderPalavras(sugestao.trocas);
+  // Aprende só para este usuário; o /admin promove para todos (fila ou promoção).
+  const aprendidas = await aprenderPalavras(sugestao.trocas, req.usuario.id);
   let aviso = null;
   if (aprendidas.length) {
     await registrarLog(req, 'robo.aprender', { entidade: 'robo', detalhes: { palavras: aprendidas, frase: original } });
     aviso = preencher(robo.textos.aprendi, { palavras: aprendidas.map((p) => `"${p.palavra}"`).join(', ') });
   }
   return registrar(req, res, robo, sugestao.texto, { semCorrecao: true, confirmacao: 'sim', aviso });
+}
+
+// "saída de R$ 400,00 em Mercado, ontem" (texto da confirmação).
+const TIPO_MINUSCULO = { entrada: 'entrada', saida: 'saída', investimento: 'investimento' };
+function dataRelativa(diasAtras) {
+  if (!diasAtras) return null;
+  if (diasAtras === 1) return 'ontem';
+  if (diasAtras === 2) return 'anteontem';
+  const p = partesLocais(new Date(Date.now() - diasAtras * 86_400_000));
+  return `${pad(p.dia)}/${pad(p.mes)}`;
+}
+function descreverLancamento(lido, categoria, { categoriaNova = false } = {}) {
+  let texto = `${TIPO_MINUSCULO[lido.tipo]} de ${brl(lido.valor)}`;
+  if (categoria) texto += ` em ${categoria}${categoriaNova ? ' (categoria nova)' : ''}`;
+  if (lido.descricao && normalizar(lido.descricao) !== normalizar(categoria ?? '')) texto += ` ("${lido.descricao}")`;
+  if (lido.cartao) texto += ` no ${lido.cartao.nome}`;
+  if (lido.parcelas > 1) texto += ` em ${lido.parcelas}x`;
+  const quando = dataRelativa(lido.diasAtras);
+  return quando ? `${texto}, ${quando}` : texto;
+}
+
+// Categoria do usuário com o nome sugerido (sem acento/maiúsculas), compatível com o tipo.
+const categoriaPeloNome = (categorias, nome, tipo) =>
+  categorias.find((c) => (c.tipo === tipo || c.tipo === 'ambos') && normalizar(c.nome) === normalizar(nome)) ?? null;
+
+// Fallback por LLM: guarda a leitura no banco e pergunta. O app devolve só o id no
+// Sim/Não, então nada do que o navegador manda vira lançamento sem passar por aqui.
+async function perguntarSugestao(req, res, textos, mensagem, sugestao, categorias, confirmacao) {
+  const salva = await q(
+    db.from('robo_sugestoes_llm').insert({ usuario_id: req.usuario.id, frase: mensagem, interpretacao: sugestao }).select('id').single(),
+  );
+  const existente = categoriaPeloNome(categorias, sugestao.categoria_sugerida, sugestao.tipo);
+  const lancamento = descreverLancamento(sugestao, existente?.nome ?? sugestao.categoria_sugerida, { categoriaNova: !existente });
+  return res.json({
+    resposta: preencher(textos.confirmar_lancamento, { lancamento }),
+    pergunta: { confirmar: true, sugestao_id: salva.id },
+    original: mensagem,
+    confirmacao,
+  });
+}
+
+// Sim/Não a uma sugestão do LLM. Cada sugestão vale uma vez, por 30 minutos, e só
+// para quem recebeu.
+const VALIDADE_SUGESTAO_MS = 30 * 60_000;
+async function registrarSugestao(req, res, { textos }, id, sim) {
+  const usada = await q(
+    db.from('robo_sugestoes_llm')
+      .update({ usado_em: new Date().toISOString() })
+      .eq('id', id)
+      .eq('usuario_id', req.usuario.id)
+      .is('usado_em', null)
+      .gte('criado_em', new Date(Date.now() - VALIDADE_SUGESTAO_MS).toISOString())
+      .select('interpretacao')
+      .maybeSingle(),
+  );
+  if (!usada) return res.json({ resposta: 'Essa sugestão expirou. Mande a mensagem de novo.' });
+  if (!sim) return res.json({ resposta: textos.cancelado, confirmacao: 'nao' });
+
+  const s = usada.interpretacao;
+  const categorias = await categoriasDoUsuario(req);
+  let categoriaId = categoriaPeloNome(categorias, s.categoria_sugerida, s.tipo)?.id ?? (await categoriaPorHistorico(req, s.descricao, s.tipo));
+  let categoriaCriada = false;
+  if (!categoriaId) ({ id: categoriaId, criada: categoriaCriada } = await categoriaDoChat(req, s.categoria_sugerida, s.tipo, categorias));
+  const lido = {
+    tipo: s.tipo, valor: s.valor, descricao: s.descricao, categoria_id: categoriaId,
+    recorrencia: 'unica', status: 'pago', diasAtras: s.diasAtras ?? 0,
+  };
+  await gravar(req, res, lido, { categoriaCriada, confirmacao: 'sim' });
 }
 
 // Registro guiado: tipo, valor e categoria escolhidos nos botões (ou o nome de uma

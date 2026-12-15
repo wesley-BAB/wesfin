@@ -88,6 +88,8 @@ export const TEXTOS_PADRAO = {
   sem_metas: 'Nenhuma meta ainda. Crie em Metas, no menu.',
   lembrete_inicio: 'Fique de olho:\n{itens}',
   escolher_categoria: 'Tudo bem, não vou criar a categoria. Quer usar uma das suas? Toque em uma delas ou em Cancelar.',
+  // Confiança média, frase ambígua ou leitura sugerida pelo LLM: confirma antes de gravar.
+  confirmar_lancamento: 'Entendi {lancamento}. Confirma?',
   // Plano grátis.
   limite_wesia: 'Você usou os {limite} comandos grátis da WESIA deste mês.\nCom o WESIA Plus ela fica ilimitada, por texto e voz. Enquanto isso, dá para lançar normalmente pela tela de Registros. Seus comandos grátis voltam em {renova}.',
 };
@@ -111,4 +113,5 @@ export const DESCRICOES_PADRAO = {
   lembrete_inicio: 'Ao abrir o chat, se há contas ou faturas vencendo; {itens} = a lista',
   escolher_categoria: 'Depois do Não a criar a categoria: oferece as categorias existentes (botões)',
   limite_wesia: 'Plano grátis sem comandos da WESIA no mês; {limite} e {renova} (data)',
+  confirmar_lancamento: 'Confiança média ou frase ambígua: confirma antes de gravar; {lancamento} = "saída de R$ 400,00 em Mercado"',
 };

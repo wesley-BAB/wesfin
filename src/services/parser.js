@@ -75,21 +75,48 @@ function acharTipo(tokens, vocab) {
   return null;
 }
 
+// Palavra de outro tipo no resto da frase ("paguei a entrada do carro"): ambígua.
+function outroTipo(tokens, vocab, tipo) {
+  const normais = tokens.map(normalizar);
+  return TIPOS.some((t) => t !== tipo && normais.some((_, i) => casar(normais, i, (vocab[`tipo_${t}`] ?? []).filter((p) => p.length > 1))));
+}
+
+// Devolve { categoria, origem: 'tag' | 'nome' | 'padrao' | null, varias }.
 function acharCategoria(palavras, descricao, tipo, categorias, tag) {
   const compativeis = categorias.filter((c) => c.tipo === tipo || c.tipo === 'ambos');
   if (tag) {
     const alvo = normalizar(tag);
-    return categorias.find((c) => normalizar(c.nome) === alvo) ?? null;
+    const categoria = categorias.find((c) => normalizar(c.nome) === alvo) ?? null;
+    return { categoria, origem: categoria ? 'tag' : null, varias: false };
   }
   const descNorm = ` ${normalizar(descricao)} `;
   const normPalavras = new Set(palavras.map(normalizar));
-  return (
-    compativeis.find((c) => normPalavras.has(normalizar(c.nome))) ??
-    compativeis.find((c) => descNorm.includes(` ${normalizar(c.nome)} `)) ??
-    // Investimento sem categoria na frase cai na primeira categoria de investimento
-    (tipo === 'investimento' ? categorias.find((c) => c.tipo === 'investimento') : null) ??
-    null
-  );
+  const naFrase = compativeis.filter((c) => normPalavras.has(normalizar(c.nome)) || descNorm.includes(` ${normalizar(c.nome)} `));
+  const categoria = compativeis.find((c) => normPalavras.has(normalizar(c.nome))) ?? naFrase[0] ?? null;
+  if (categoria) return { categoria, origem: 'nome', varias: naFrase.length > 1 };
+  // Investimento sem categoria na frase cai na primeira categoria de investimento
+  const padrao = tipo === 'investimento' ? categorias.find((c) => c.tipo === 'investimento') ?? null : null;
+  return { categoria: padrao, origem: padrao ? 'padrao' : null, varias: false };
+}
+
+// ---------------------------------------------------------------------------
+// Confiança (0-1) na leitura da frase. Alta grava direto; abaixo disso (ou com
+// ambiguidade) a WESIA confirma antes de gravar. Pesos: tipo 0,35 + valor 0,30 +
+// categoria 0,25 + data 0,10.
+export const CONFIANCA_ALTA = 0.8;
+// Acima disso o valor é possível, mas incomum para uma mensagem rápida: confirma.
+export const VALOR_PLAUSIVEL = { saida: 10_000, entrada: 50_000, investimento: 50_000 };
+const PESO_TIPO = { inicio: 0.35, meio: 0.3, cartao: 0.25 };
+const PESO_CATEGORIA = { tag: 0.25, nome: 0.25, historico: 0.2, padrao: 0.15 };
+
+// `sinais`: { tipoOrigem, tipo, valor, categoriaOrigem, dataExplicita }
+export function calcularConfianca({ tipoOrigem, tipo, valor, categoriaOrigem, dataExplicita } = {}) {
+  const completo = Boolean(tipoOrigem) && valor > 0;
+  let c = PESO_TIPO[tipoOrigem] ?? 0;
+  if (valor > 0) c += valor <= (VALOR_PLAUSIVEL[tipo] ?? VALOR_PLAUSIVEL.saida) ? 0.3 : 0.1;
+  c += PESO_CATEGORIA[categoriaOrigem] ?? (completo ? 0.05 : 0);
+  c += dataExplicita ? 0.1 : completo ? 0.08 : 0;
+  return Math.round(Math.min(1, c) * 100) / 100;
 }
 
 // Parcelas: "10x", "10 vezes", "3 parcelas", "parcelado em 3". Sai da frase antes do
@@ -165,16 +192,22 @@ export function interpretarMensagem(texto, categorias = [], vocab = VOCABULARIO_
   if (!tokens.length) return { erro: 'Mensagem vazia', parcial: { tipo: null, valor: null, descricao: null } };
 
   let tipo = null;
+  let tipoOrigem = null;
   const achado = acharTipo(tokens, vocab);
   if (achado) {
     tipo = achado.tipo;
+    tipoOrigem = achado.inicio === 0 ? 'inicio' : 'meio';
     tokens.splice(achado.inicio, achado.tamanho);
   }
+  const doisTipos = Boolean(tipo) && outroTipo(tokens, vocab, tipo);
 
   const parcelas = tirarParcelas(tokens, vocab);
   // Cartão na frase sem tipo ("netflix 55 no nubank"): é gasto.
   const noCartao = !tipo || tipo === 'saida' ? tirarCartao(tokens, vocab, cartoes) : {};
-  if (!tipo && Object.keys(noCartao).length) tipo = 'saida';
+  if (!tipo && Object.keys(noCartao).length) {
+    tipo = 'saida';
+    tipoOrigem = 'cartao';
+  }
 
   let valor = null;
   for (let i = tokens.length - 1; i >= 0; i--) {
@@ -189,6 +222,7 @@ export function interpretarMensagem(texto, categorias = [], vocab = VOCABULARIO_
   let mensal = false;
   let pendente = false;
   let diasAtras = 0;
+  let dataExplicita = false;
   let tag = null;
   let palavras = [];
   const normais = tokens.map(normalizar);
@@ -201,7 +235,11 @@ export function interpretarMensagem(texto, categorias = [], vocab = VOCABULARIO_
   };
   for (let i = 0; i < tokens.length; i++) {
     const opcao = Object.keys(OPCOES).map((k) => [k, casar(normais, i, vocab[k])]).find(([, n]) => n);
-    if (opcao) { OPCOES[opcao[0]](); i += opcao[1] - 1; }
+    if (opcao) {
+      OPCOES[opcao[0]]();
+      if (['ontem', 'anteontem', 'hoje'].includes(opcao[0])) dataExplicita = true;
+      i += opcao[1] - 1;
+    }
     else if (tokens[i].startsWith('#') && tokens[i].length > 1) tag = tokens[i].slice(1).replace(/_/g, ' ');
     else palavras.push(tokens[i]);
   }
@@ -221,12 +259,20 @@ export function interpretarMensagem(texto, categorias = [], vocab = VOCABULARIO_
       valor: valor > 0 ? Math.round(valor * 100) / 100 : null,
       descricao: palavras.length ? maiuscula(palavras.join(' ').slice(0, 120)) : null,
     };
-    return { erro: textos.faltou.replace('{itens}', itens), parcial };
+    return { erro: textos.faltou.replace('{itens}', itens), parcial, confianca: calcularConfianca({ tipoOrigem, tipo, valor, dataExplicita }) };
   }
 
   let descricao = palavras.join(' ').slice(0, 120);
-  const categoria = acharCategoria(palavras, descricao, tipo, categorias, tag);
+  const { categoria, origem: categoriaOrigem, varias } = acharCategoria(palavras, descricao, tipo, categorias, tag);
   descricao = maiuscula(descricao);
+
+  // Outro número que também parece valor ("uber 99 25") deixa a frase ambígua.
+  const outroValor = palavras.some((p) => {
+    const n = lerValor(p);
+    return n !== null && (/[.,]/.test(p) || n >= 10);
+  });
+  const ambiguidade = doisTipos ? 'dois_tipos' : outroValor ? 'dois_valores' : varias ? 'duas_categorias' : null;
+  const sinais = { tipoOrigem, tipo, valor, categoriaOrigem, dataExplicita };
 
   // Sem categoria cadastrada que bata: sugere a #tag ou a primeira palavra da descrição
   let categoriaSugerida = null;
@@ -249,6 +295,10 @@ export function interpretarMensagem(texto, categorias = [], vocab = VOCABULARIO_
     cartaoAmbiguo: Boolean(noCartao.cartaoAmbiguo),
     semCartao: Boolean(noCartao.semCartao),
     meta_id: tipo === 'investimento' ? acharMeta(palavras, metas)?.id ?? null : null,
+    // Fase 2: o chat grava direto só com confiança alta e sem ambiguidade.
+    confianca: calcularConfianca(sinais),
+    ambiguidade,
+    sinais,
   };
 }
 

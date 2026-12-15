@@ -11,7 +11,7 @@ function offsetMinutos(offset = config.tzOffset) {
 
 export function partesLocais(data) {
   const d = new Date(data.getTime() + offsetMinutos() * 60_000);
-  return { ano: d.getUTCFullYear(), mes: d.getUTCMonth() + 1, dia: d.getUTCDate() };
+  return { ano: d.getUTCFullYear(), mes: d.getUTCMonth() + 1, dia: d.getUTCDate(), hora: d.getUTCHours(), minuto: d.getUTCMinutes() };
 }
 
 // Índice sequencial de mês (facilita iterar meses).

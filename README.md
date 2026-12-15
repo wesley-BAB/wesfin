@@ -24,7 +24,7 @@ App financeiro simples, web e celular: entradas, saídas e investimentos, contas
 | Minha assinatura | Plano atual, planos do WESIA Plus, pagamento com Pix ou cartão dentro do site e histórico de pagamentos |
 | Histórico | Quem fez o quê, com data e hora |
 | Baixar lançamentos | Escolha o período (ou um atalho: este mês, mês passado, últimos 3 meses, este ano, ano passado) e baixe uma planilha CSV que abre no Excel e no Google Planilhas (`GET /api/transacoes/exportar?inicio=AAAA-MM-DD&fim=AAAA-MM-DD`, até 5 anos). No celular, o arquivo vai pelo compartilhar do sistema |
-| `/admin` | Login próprio (tabela `administradores`), lista e exclusão de usuários, Plus de cortesia |
+| `/admin` | Login próprio (tabela `administradores`), lista e exclusão de usuários, Plus de cortesia, Treinamento da IA (vocabulário, respostas e fila de aprendizado) |
 
 ### Comandos do registro rápido
 
@@ -38,7 +38,35 @@ O que o robô sabe fica no banco: `robo_palavras` (que palavra significa tipo, m
 
 Registro guiado: ao abrir o chat e quando a mensagem não é entendida, a WESIA pergunta em botões o tipo (Gasto/Entrada/Investimento), depois o valor (digitado) e a categoria (botões com as categorias do usuário, ou um nome novo digitado), aproveitando o que já tinha entendido. Os textos ficam em `robo_respostas` (chaves `guia_*`, migração 006).
 
-Frases soltas e aprendizado (migração 007): pronomes e palavras a mais ("eu", "meu", "registra", "anota"...) ficam em `robo_palavras` com o significado `ignorar` e saem da frase; o tipo pode vir em qualquer posição ("eu gastei 50 no monster"). Palavra desconhecida parecida com uma conhecida ("gatei", "mensl", "alimetacao") gera a pergunta "Você quis dizer ...?": no Sim, registra e grava a palavra errada no vocabulário com o mesmo significado (vale para todos; dá para desativar no /admin); no Não, segue com a frase como veio. Nomes de categoria são corrigidos na frase, mas não entram no vocabulário.
+Frases soltas e aprendizado (migração 007): pronomes e palavras a mais ("eu", "meu", "registra", "anota"...) ficam em `robo_palavras` com o significado `ignorar` e saem da frase; o tipo pode vir em qualquer posição ("eu gastei 50 no monster"). Palavra desconhecida parecida com uma conhecida ("gatei", "mensl", "alimetacao") gera a pergunta "Você quis dizer ...?": no Sim, registra e grava a palavra errada no vocabulário **daquele usuário** com o mesmo significado (fase 3, abaixo); no Não, segue com a frase como veio. Nomes de categoria são corrigidos na frase, mas não entram no vocabulário.
+
+### WESIA que aprende com o uso (migrações 014, 015 e 016)
+
+A WESIA continua determinística (regras + vocabulário no banco). O que ela não entende vira fila de revisão; o admin decide o que entra no vocabulário. Um LLM, se ligado, só sugere, e o usuário confirma.
+
+**Fase 1: fila de aprendizado (`robo_fila`, migração 014).** Toda vez que a WESIA não entende (`nao_entendi`), cai no registro guiado por falta de tipo, valor ou descrição (`faltou_tipo`, `faltou_valor`, `faltou_descricao`), pergunta se cria a categoria (`categoria_desconhecida`), pergunta "Você quis dizer?" (`correcao_ortografica`) ou pede confirmação (`ambiguidade`), a frase vai para a fila com o que deu para entender (`interpretacao_parcial`: tipo, valor, categoria, data, confiança, origem) e a sugestão de palavra/significado quando houver. Frases iguais (sem acento, minúsculas, números trocados por `{n}`: "gastei 50 xpto" = "Gastei 32,90 xpto!") não duplicam enquanto pendentes: somam em `ocorrencias` (índice único parcial + função `robo_fila_registrar`, atômica). Cada Sim/Não às perguntas soma em `confirmacoes`/`negacoes` (dado rotulado). Se gravar na fila falhar, a conversa segue e o erro só vai para o log.
+
+**Fase 2: confiança e confirmação.** O parser devolve `confianca` (0 a 1) e `ambiguidade`. Pesos: tipo 0,35 (no início; 0,30 no meio da frase; 0,25 deduzido do cartão), valor 0,30 (0,10 acima do comum: saída > R$ 10 mil, entrada/investimento > R$ 50 mil), categoria 0,25 (pelo nome ou `#tag`; 0,20 por lançamento anterior; 0,15 a padrão de investimento), data 0,10 (explícita; 0,08 sem data). Ambiguidade: dois valores ("uber 99 25"), dois tipos ("paguei a entrada do carro 5000") ou duas categorias na frase.
+- Confiança **≥ 0,8** e sem ambiguidade: grava direto (como antes).
+- Abaixo disso, ou ambígua: "Entendi saída de R$ 15.000,00 em Alimentação. Confirma?" (texto `confirmar_lancamento`). Sim grava, Não cancela, e o desfecho vai para a fila.
+- Sem categoria cadastrada, a pergunta continua sendo a de criar a categoria. Quem já respondeu algo sobre a frase (Sim, correção, categoria escolhida no botão) não é perguntado de novo.
+
+**Fase 3: vocabulário por usuário e promoção (migração 015).** `robo_palavras.usuario_id`: vazio = global, preenchido = só daquele usuário. A WESIA mescla globais + as do usuário da conversa (cada uma paginada com `.range()`, em cache de 1 minuto). Palavra confirmada no chat entra só para quem confirmou. Quando 3+ usuários aprendem a mesma palavra com o mesmo significado, o /admin mostra "Sugestões de promoção"; Promover a torna global (sempre manual) e apaga as cópias por usuário.
+
+**Fase 4: internet só para consulta, LLM só como professor (migração 016).**
+- Cotações: além de "dólar"/"cotação", a WESIA cota outras moedas da AwesomeAPI quando a frase pede uma: "cotação do bitcoin", "libra hoje", "quanto está o peso argentino", "100 libras", "0,5 bitcoin" (USD, EUR, GBP, ARS, BTC, ETH, JPY, CAD, CHF, AUD, CNY). Toda resposta mostra a fonte e o horário da cotação.
+- Fallback por LLM, **desligado por padrão**: com `WESIA_LLM=1` e `ANTHROPIC_API_KEY`, quando o parser não entende, a WESIA pede ao modelo (`WESIA_LLM_MODELO`, padrão `claude-opus-5-5`) só um JSON `{ tipo, valor, descricao, categoria_sugerida, data, confianca }`, valida tudo, guarda em `robo_sugestoes_llm` e pergunta "Entendi ... Confirma?". O app devolve só o id da sugestão; no Sim o lançamento é gravado (categoria criada se não existir, o que a pergunta já avisa) e a frase fica na fila com a leitura do LLM. Cada sugestão vale uma vez, por 30 minutos, e só para quem a recebeu. Sem chave, o comportamento é o de antes (registro guiado). O LLM não navega na internet e nunca grava sozinho.
+
+**Como revisar a fila:** /admin → Treinamento da IA → **Fila de aprendizado** (o número de pendentes fica na aba e em destaque no topo). As frases que mais se repetem vêm primeiro. **Aprovar** pede o significado e a palavra (até 80 caracteres, já preenchida com a sugestão quando houver) e a cadastra no vocabulário global; **Rejeitar** aceita uma observação. As abas Aprovadas, Rejeitadas e Promovidas mostram quem revisou e quando.
+
+| Rota (admin) | O que faz |
+|---|---|
+| `GET /api/admin/robo/fila?status=pendente&pagina=1` | Lista paginada (30 por página), por ocorrências e depois as mais antigas |
+| `GET /api/admin/robo/fila/resumo` | Totais por status e, das pendentes, por tipo de evento |
+| `POST /api/admin/robo/fila/:id/aprovar` `{ significado, palavra }` | Cadastra a palavra global (se não existir), marca aprovada, recarrega o vocabulário |
+| `POST /api/admin/robo/fila/:id/rejeitar` `{ observacao }` | Marca rejeitada |
+| `GET /api/admin/robo/promocoes` | Palavras aprendidas por 3+ usuários com o mesmo significado |
+| `POST /api/admin/robo/promocoes` `{ significado, palavra }` | Promove para global e marca como "promovida" os itens da fila com a mesma sugestão |
 
 Cartões, metas e lembretes (migração 009):
 - **Cartão de crédito:** cada cartão tem dia de fechamento e de vencimento. A compra conta como gasto no dia em que foi feita e entra na fatura do mês do vencimento; compra no dia do fechamento ou depois já cai na fatura seguinte. Quem fica em aberto é a fatura (tabela `faturas`: existe a linha = paga), não a compra. No chat: "gastei 300 mercado no nubank" (pelo nome do cartão) ou "no cartão"/"no crédito" (vale se houver só um cartão; com mais de um, a WESIA pergunta qual). "Netflix 55 mensal no nubank" cria uma conta mensal no cartão.
@@ -116,7 +144,11 @@ O login nativo usa `@react-native-google-signin/google-signin` e não roda no Ex
 ```
 src/                         API Express
   services/sessoes.js        sessões no banco (cookie HttpOnly / Bearer)
-  services/parser.js         interpreta "Saida Futebol 50"
+  services/parser.js         interpreta "Saida Futebol 50" (com confiança e ambiguidade)
+  services/aprendizado.js    fila de aprendizado da WESIA
+  services/confirmacao.js    quando confirmar antes de gravar; leitura do Sim/Não
+  services/llm.js            fallback por LLM (desligado por padrão; só sugere)
+  services/moedas.js         moedas que a WESIA cota no chat
   routes/                    auth, contas, categorias, transacoes, recorrencias, chat, logs, admin
 app/                         Expo + NativeWind
   src/app/                   telas (Expo Router)

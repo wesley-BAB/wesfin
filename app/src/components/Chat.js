@@ -258,7 +258,7 @@ export function Chat() {
     setMensagens((m) => [...m, mensagem(msg, 'eu', extra)]);
     if (pendente?.pergunta) {
       marcar(pendente.id, 'respondendo');
-      await conversar({ mensagem: msg, confirmando: pendente.original, correcao: Boolean(pendente.pergunta.correcao) }, pendente);
+      await conversar({ mensagem: msg, ...sobreAPergunta(pendente) }, pendente);
       return;
     }
     if (pendente?.guia) {
@@ -274,8 +274,17 @@ export function Chat() {
     porTeclado.current = false;
     marcar(m.id, 'respondendo');
     setMensagens((lista) => [...lista, mensagem(sim ? 'Sim' : 'Não', 'eu')]);
-    await conversar({ mensagem: sim ? 'Sim' : 'Não', confirmando: m.original, resposta: sim, correcao: Boolean(m.pergunta.correcao) }, m);
+    await conversar({ mensagem: sim ? 'Sim' : 'Não', resposta: sim, ...sobreAPergunta(m) }, m);
   }
+
+  // Qual pergunta está sendo respondida: correção ("Você quis dizer?"), confirmação do
+  // lançamento ("Entendi ... Confirma?", com o id da sugestão do LLM) ou criar categoria.
+  const sobreAPergunta = (m) => ({
+    confirmando: m.original,
+    correcao: Boolean(m.pergunta.correcao),
+    confirmar: Boolean(m.pergunta.confirmar),
+    sugestao_id: m.pergunta.sugestao_id,
+  });
 
   // Botões do guia (tipo, categoria ou, depois de registrar, novo/encerrar)
   function escolher(m, opcao) {

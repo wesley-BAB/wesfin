@@ -520,3 +520,123 @@ insert into public.robo_respostas (chave, texto, descricao) values
   ('escolher_categoria', 'Tudo bem, não vou criar a categoria. Quer usar uma das suas? Toque em uma delas ou em Cancelar.',
    'Depois do Não a criar a categoria: oferece as categorias existentes (botões)')
 on conflict (chave) do nothing;
+
+-- WESFIN - migração 014: WESIA aprende com o uso (fases 1, 2 e 4).
+--   * robo_fila: frases que a WESIA não entendeu, completou pelo registro guiado, ou sobre as
+--     quais perguntou (categoria, correção, confirmação). O /admin revisa e aprova/rejeita.
+--     Enquanto pendente, a mesma frase normalizada + evento não duplica: soma `ocorrencias`.
+--     O Sim/Não da confirmação soma em `confirmacoes`/`negacoes` (dado rotulado).
+--   * robo_sugestoes_llm: leitura proposta pelo LLM (fallback desligado por padrão), guardada
+--     até o usuário confirmar. Nada é gravado a partir do LLM sem o Sim do usuário.
+--   * texto confirmar_lancamento ("Entendi saída de R$ 400,00 em Mercado. Confirma?").
+-- Rode no SQL Editor do Supabase (ou npm run migrar). Pode rodar mais de uma vez.
+
+create table if not exists public.robo_fila (
+  id                     uuid primary key default gen_random_uuid(),
+  criado_em              timestamptz not null default now(),
+  ultima_em              timestamptz not null default now(),   -- última ocorrência
+  usuario_id             uuid references public.usuarios(id) on delete set null,  -- quem disse primeiro
+  frase_original         text not null,
+  frase_normalizada      text not null,   -- sem acento, minúsculas, números trocados por {n}
+  tipo_evento            text not null check (tipo_evento in (
+                           'nao_entendi', 'faltou_tipo', 'faltou_valor', 'faltou_descricao',
+                           'categoria_desconhecida', 'correcao_ortografica', 'ambiguidade')),
+  interpretacao_parcial  jsonb,           -- { tipo, valor, categoria, data, confianca, origem }
+  sugestao_significado   text,
+  sugestao_palavra       text,
+  status                 text not null default 'pendente' check (status in ('pendente', 'aprovada', 'rejeitada', 'promovida')),
+  ocorrencias            integer not null default 1,
+  confirmacoes           integer not null default 0,
+  negacoes               integer not null default 0,
+  revisado_por           text,
+  revisado_em            timestamptz,
+  observacao             text
+);
+-- Deduplicação só entre as pendentes: depois de revisada, a frase pode voltar à fila.
+create unique index if not exists robo_fila_pendente_unica on public.robo_fila (frase_normalizada, tipo_evento) where status = 'pendente';
+create index if not exists robo_fila_revisao on public.robo_fila (status, ocorrencias desc, criado_em, id);
+alter table public.robo_fila enable row level security;
+
+-- Grava ou soma uma ocorrência (atômico: duas mensagens iguais ao mesmo tempo não duplicam).
+create or replace function public.robo_fila_registrar(
+  p_usuario uuid, p_frase text, p_normalizada text, p_tipo text,
+  p_parcial jsonb, p_significado text, p_palavra text
+) returns uuid language sql as $$
+  insert into public.robo_fila (usuario_id, frase_original, frase_normalizada, tipo_evento, interpretacao_parcial, sugestao_significado, sugestao_palavra)
+  values (p_usuario, p_frase, p_normalizada, p_tipo, p_parcial, p_significado, p_palavra)
+  on conflict (frase_normalizada, tipo_evento) where status = 'pendente' do update set
+    ocorrencias = robo_fila.ocorrencias + 1,
+    ultima_em = now(),
+    interpretacao_parcial = coalesce(excluded.interpretacao_parcial, robo_fila.interpretacao_parcial),
+    sugestao_significado = coalesce(robo_fila.sugestao_significado, excluded.sugestao_significado),
+    sugestao_palavra = coalesce(robo_fila.sugestao_palavra, excluded.sugestao_palavra)
+  returning id;
+$$;
+revoke all on function public.robo_fila_registrar(uuid, text, text, text, jsonb, text, text) from public, anon, authenticated;
+
+-- Desfecho do Sim/Não numa confirmação: rótulo para o treino.
+create or replace function public.robo_fila_desfecho(p_normalizada text, p_tipo text, p_confirmou boolean)
+returns void language sql as $$
+  update public.robo_fila set
+    confirmacoes = confirmacoes + case when p_confirmou then 1 else 0 end,
+    negacoes = negacoes + case when p_confirmou then 0 else 1 end
+  where frase_normalizada = p_normalizada and tipo_evento = p_tipo and status = 'pendente';
+$$;
+revoke all on function public.robo_fila_desfecho(text, text, boolean) from public, anon, authenticated;
+
+-- Totais para o /admin (por status e por tipo de evento).
+create or replace function public.robo_fila_resumo()
+returns table (status text, tipo_evento text, itens bigint, ocorrencias bigint) language sql stable as $$
+  select f.status, f.tipo_evento, count(*), coalesce(sum(f.ocorrencias), 0)
+  from public.robo_fila f group by f.status, f.tipo_evento;
+$$;
+revoke all on function public.robo_fila_resumo() from public, anon, authenticated;
+
+create table if not exists public.robo_sugestoes_llm (
+  id              uuid primary key default gen_random_uuid(),
+  usuario_id      uuid not null references public.usuarios(id) on delete cascade,
+  frase           text not null,
+  interpretacao   jsonb not null,   -- já validada: { tipo, valor, descricao, categoria_sugerida, data, confianca }
+  criado_em       timestamptz not null default now(),
+  usado_em        timestamptz       -- preenchido no Sim/Não (uma sugestão vale uma vez)
+);
+create index if not exists robo_sugestoes_llm_usuario on public.robo_sugestoes_llm (usuario_id, criado_em);
+alter table public.robo_sugestoes_llm enable row level security;
+
+insert into public.robo_respostas (chave, texto, descricao) values
+  ('confirmar_lancamento', 'Entendi {lancamento}. Confirma?',
+   'Confiança média ou frase ambígua: confirma antes de gravar; {lancamento} = "saída de R$ 400,00 em Mercado"')
+on conflict (chave) do nothing;
+
+-- WESFIN - migração 015: vocabulário por usuário (fase 3).
+--   * robo_palavras.usuario_id: null = vale para todos (global); preenchido = só para aquele
+--     usuário. A WESIA mescla as globais com as do usuário da conversa.
+--   * Palavra confirmada no chat ("Você quis dizer...?" -> Sim) passa a entrar só para quem
+--     confirmou. Quando 3+ usuários aprendem a mesma palavra com o mesmo significado, o /admin
+--     sugere promover para global (sempre com aprovação manual).
+--   * Unicidade: a mesma palavra/significado uma vez por dono; NULLS NOT DISTINCT faz a global
+--     contar como um dono só (sem isso, duas globais iguais passariam).
+-- Rode no SQL Editor do Supabase (ou npm run migrar). Pode rodar mais de uma vez.
+
+alter table public.robo_palavras add column if not exists usuario_id uuid references public.usuarios(id) on delete cascade;
+
+alter table public.robo_palavras drop constraint if exists robo_palavras_significado_palavra_key;
+alter table public.robo_palavras drop constraint if exists robo_palavras_unica;
+alter table public.robo_palavras add constraint robo_palavras_unica unique nulls not distinct (significado, palavra, usuario_id);
+
+create index if not exists robo_palavras_do_usuario on public.robo_palavras (usuario_id) where usuario_id is not null;
+
+-- WESFIN - migração 016: mais moedas no câmbio da WESIA (fase 4).
+--   "cotação do bitcoin", "libra hoje", "100 pesos argentinos": a WESIA busca o par na
+--   AwesomeAPI (pública, sem chave) e guarda a última cotação de cada moeda na tabela cotacoes.
+--   A tela Câmbio continua só com dólar e euro.
+-- Rode no SQL Editor do Supabase (ou npm run migrar). Pode rodar mais de uma vez.
+
+alter table public.cotacoes drop constraint if exists cotacoes_moeda_check;
+alter table public.cotacoes add constraint cotacoes_moeda_check check (moeda in (
+  'USD', 'EUR', 'GBP', 'ARS', 'BTC', 'ETH', 'JPY', 'CAD', 'CHF', 'AUD', 'CNY'));
+-- Bitcoin passa de R$ 100 mil e o peso argentino tem 8 casas: amplia a precisão.
+alter table public.cotacoes alter column compra type numeric(18, 8);
+alter table public.cotacoes alter column venda type numeric(18, 8);
+alter table public.cotacoes alter column maxima type numeric(18, 8);
+alter table public.cotacoes alter column minima type numeric(18, 8);
