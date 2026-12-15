@@ -43,7 +43,10 @@ export default function Exportar() {
     setBaixando(true);
     setFeito(null);
     try {
-      const csv = await apiTexto(`/transacoes/exportar?inicio=${iso(inicio)}&fim=${iso(fim)}`);
+      // O navegador tira o BOM ao ler o texto; sem ele o Excel não reconhece UTF-8
+      // e "Salário" vira "SalÃ¡rio". Recoloca antes de salvar o arquivo.
+      const recebido = await apiTexto(`/transacoes/exportar?inicio=${iso(inicio)}&fim=${iso(fim)}`);
+      const csv = recebido.startsWith('﻿') ? recebido : `﻿${recebido}`;
       const quantidade = Math.max(0, csv.trim().split(/\r\n/).length - 1);
       const nome = `lancamentos_${iso(inicio)}_a_${iso(fim)}.csv`;
       if (Platform.OS === 'web') {
