@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { config } from '../config.js';
 import { db, q, HttpError } from '../db.js';
 import {
-  PLANOS, assinarCartao, cancelarAssinatura, criarPix, historicoDePagamentos, resumoDoPlano,
+  PLANOS, assinarCartao, cancelarAssinatura, cancelarPix, criarPix, historicoDePagamentos, resumoDoPlano,
   sincronizarOrder, sincronizarPendentes,
 } from '../services/assinaturas.js';
 import { registrarLog } from '../services/logs.js';
@@ -42,6 +42,14 @@ router.get('/pix/:id', async (req, res) => {
   if (!pagamento) throw new HttpError(404, 'Pagamento não encontrado');
   const atual = pagamento.status === 'pendente' ? await sincronizarOrder(pagamento.mp_id) : null;
   res.json({ status: atual?.status ?? pagamento.status, plano: await resumoDoPlano(req.usuario.id) });
+});
+
+// Desistir de um Pix aberto. Devolve a situação final (pode ser "aprovado" se já tinha caído).
+router.post('/pix/:id/cancelar', async (req, res) => {
+  const id = v.id(req.params.id);
+  const atual = await cancelarPix(req.usuario.id, id);
+  await registrarLog(req, 'assinatura.pix_cancelar', { entidade: 'pagamento', entidadeId: id, detalhes: { status: atual.status } });
+  res.json({ status: atual.status, plano: await resumoDoPlano(req.usuario.id) });
 });
 
 router.post('/cartao', async (req, res) => {

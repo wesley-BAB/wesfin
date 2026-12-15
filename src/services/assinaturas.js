@@ -173,6 +173,23 @@ export async function sincronizarOrder(mpId) {
   return atualizado;
 }
 
+// A pessoa desistiu de um Pix aberto: cancela o pedido no Mercado Pago (o código para
+// de aceitar pagamento) e grava o que a API devolver. Se o Pix já tinha sido pago ou
+// expirado, o cancelamento falha e fica valendo a situação real.
+export async function cancelarPix(usuarioId, id) {
+  const pagamento = await q(db.from('pagamentos').select('mp_id, status').eq('id', id).eq('usuario_id', usuarioId).eq('origem', 'order').maybeSingle());
+  if (!pagamento) throw new HttpError(404, 'Pagamento não encontrado');
+  if (pagamento.status === 'pendente') {
+    await mp('POST', `/v1/orders/${encodeURIComponent(pagamento.mp_id)}/cancel`).catch((e) => {
+      if (!e.mp || e.mp.status >= 500) throw e;
+      console.warn('[pagamentos]', e.message); // segue para conferir a situação real
+    });
+  }
+  const atual = await sincronizarOrder(pagamento.mp_id);
+  if (atual.status === 'pendente') throw new HttpError(409, 'Não foi possível cancelar este Pix agora. Tente de novo em instantes.');
+  return atual;
+}
+
 // Assinatura no cartão (renovação automática). O token vem do formulário do Mercado
 // Pago no site: os dados do cartão nunca passam pelo WESFIN.
 export async function assinarCartao(usuario, plano, { token, email }) {

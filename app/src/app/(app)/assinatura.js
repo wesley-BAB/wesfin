@@ -135,6 +135,17 @@ export default function Assinatura() {
     } catch (e) { avisar(e.message); } finally { setGerando(false); }
   }
 
+  async function desistirDoPix() {
+    if (!(await confirmar('Desistir deste Pix?', 'O código deixa de aceitar pagamento. Você pode gerar outro quando quiser.', 'Desistir do Pix', { icone: 'x-circle' }))) return;
+    try {
+      const r = await api(`/assinatura/pix/${pix.id}/cancelar`, { metodo: 'POST' });
+      if (r.status === 'aprovado') return liberou(); // tinha acabado de cair
+      setPix(null);
+      avisar('Pix cancelado');
+      carregar();
+    } catch (e) { avisar(e.message); }
+  }
+
   async function pagarComCartao(cartao) {
     try {
       await api('/assinatura/cartao', { metodo: 'POST', corpo: { plano: escolhido, token: cartao.token, email: cartao.payer?.email } });
@@ -220,7 +231,7 @@ export default function Assinatura() {
                   opcoes={[{ valor: 'pix', rotulo: 'Pix' }, { valor: 'cartao', rotulo: 'Cartão de crédito' }]}
                 />
                 {forma === 'pix' ? (
-                  <PagarPix plano={planos[escolhido]} pix={pix?.plano === escolhido ? pix : null} gerando={gerando} aoGerar={gerarPix} aoCopiar={() => avisar('Código Pix copiado')} />
+                  <PagarPix plano={planos[escolhido]} pix={pix?.plano === escolhido ? pix : null} gerando={gerando} aoGerar={gerarPix} aoDesistir={desistirDoPix} aoCopiar={() => avisar('Código Pix copiado')} />
                 ) : dados.public_key ? (
                   <View className="gap-2">
                     <Text className="text-sm text-tinta-2">
@@ -351,7 +362,7 @@ function CartaoPlano({ chave, plano, mensal, ativo, aoEscolher }) {
   );
 }
 
-function PagarPix({ plano, pix, gerando, aoGerar, aoCopiar }) {
+function PagarPix({ plano, pix, gerando, aoGerar, aoDesistir, aoCopiar }) {
   const [restante, setRestante] = useState('');
   const copiado = useRef(null);
   const recebedor = nomeRecebedorPix(pix?.pix_copia_cola);
@@ -382,7 +393,7 @@ function PagarPix({ plano, pix, gerando, aoGerar, aoCopiar }) {
         <Text className="text-sm text-tinta-2">
           Pague {brl(plano.valor)} com Pix e o Plus é liberado assim que o pagamento cair, em segundos. Sem renovação automática: perto de vencer, avisamos para pagar de novo.
         </Text>
-        {pix && pix.status !== 'pendente' ? <Text className="text-sm text-saida-texto">O Pix anterior expirou. Gere um novo.</Text> : null}
+        {pix && pix.status !== 'pendente' ? <Text className="text-sm text-saida-texto">O Pix anterior {pix.status === 'cancelado' ? 'foi cancelado' : 'expirou'}. Gere um novo.</Text> : null}
         <Botao titulo={gerando ? 'Gerando…' : `Gerar Pix de ${brl(plano.valor)} pelo Mercado Pago`} icone="maximize" onPress={aoGerar} disabled={gerando} className="self-start" />
       </View>
     );
@@ -412,6 +423,7 @@ function PagarPix({ plano, pix, gerando, aoGerar, aoCopiar }) {
         <Botao titulo="Copiar" icone="copy" onPress={copiar} />
       </View>
       <Text className="text-center text-xs text-tinta-mudo">Esta tela atualiza sozinha quando o pagamento for confirmado.</Text>
+      <Botao titulo="Desistir deste Pix" variante="fantasma" icone="x-circle" onPress={aoDesistir} />
     </View>
   );
 }
