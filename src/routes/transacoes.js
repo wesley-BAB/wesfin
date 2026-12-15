@@ -3,6 +3,8 @@ import { buscarTodas, db, q, HttpError } from '../db.js';
 import { registrarLog } from '../services/logs.js';
 import { gerarLancamentos } from '../services/recorrencias.js';
 import { competencia } from '../datas.js';
+import { config } from '../config.js';
+import { csvDeLancamentos } from '../services/exportar.js';
 import { faturaDe, garantirCartao } from '../services/cartoes.js';
 import { garantirMeta } from '../services/metas.js';
 import { SELECT_TRANSACAO, criarTransacao, garantirCategoria } from '../services/transacoes.js';
@@ -60,6 +62,35 @@ router.get('/', async (req, res) => {
       .order('id', { ascending: false }),
   );
   res.json(lista);
+});
+
+// Download dos lançamentos de um período (datas do dia, as duas inclusas) em CSV.
+const MAX_DIAS_EXPORTAR = 366 * 5;
+router.get('/exportar', async (req, res) => {
+  const de = v.dataDoDia(req.query.inicio, 'Data inicial');
+  const ate = v.dataDoDia(req.query.fim, 'Data final');
+  if (!de || !ate) throw new HttpError(400, 'Informe a data inicial e a final');
+  const inicio = new Date(`${de}T00:00:00${config.tzOffset}`);
+  const fim = new Date(new Date(`${ate}T00:00:00${config.tzOffset}`).getTime() + 86_400_000);
+  if (fim <= inicio) throw new HttpError(400, 'A data final precisa ser igual ou depois da inicial');
+  if ((fim - inicio) / 86_400_000 > MAX_DIAS_EXPORTAR) throw new HttpError(400, 'Escolha um período de até 5 anos');
+  await gerarLancamentos(req.conta.id, new Date(fim.getTime() - 1));
+  const lista = await buscarTodas(() =>
+    db.from('transacoes')
+      .select(SELECT_TRANSACAO)
+      .eq('conta_id', req.conta.id)
+      .gte('data', inicio.toISOString())
+      .lt('data', fim.toISOString())
+      .order('data')
+      .order('id'),
+  );
+  await registrarLog(req, 'transacao.exportar', { entidade: 'transacao', detalhes: { inicio: de, fim: ate, quantidade: lista.length } });
+  res.set({
+    'Content-Type': 'text/csv; charset=utf-8',
+    'Content-Disposition': `attachment; filename="lancamentos_${de}_a_${ate}.csv"`,
+    'X-Quantidade': String(lista.length),
+  });
+  res.send(csvDeLancamentos(lista));
 });
 
 // Lançamentos em aberto com vencimento já passado.

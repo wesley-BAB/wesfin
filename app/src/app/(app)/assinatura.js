@@ -13,6 +13,41 @@ import { brl } from '../../lib/formato';
 // pagamentos. O Plus só é liberado quando o Mercado Pago confirma (o backend confere).
 const web = Platform.OS === 'web';
 const dia = (d) => new Date(d).toLocaleDateString('pt-BR');
+const AZUL_MP = '#009ee3'; // azul do Mercado Pago
+
+// Nome do recebedor gravado no próprio código Pix (campo 59 do padrão EMV do
+// Banco Central): é exatamente o nome que o app do banco mostra antes de pagar.
+function nomeRecebedorPix(codigo) {
+  let i = 0;
+  while (codigo && i + 4 <= codigo.length) {
+    const id = codigo.slice(i, i + 2);
+    const tamanho = Number(codigo.slice(i + 2, i + 4));
+    if (Number.isNaN(tamanho)) return null;
+    if (id === '59') return codigo.slice(i + 4, i + 4 + tamanho).trim() || null;
+    i += 4 + tamanho;
+  }
+  return null;
+}
+
+// Deixa claro que quem cobra é o Mercado Pago (pagamento intermediado, não direto ao WESFIN).
+function SeloMercadoPago() {
+  return (
+    <View className="gap-2 rounded-2xl border p-4" style={{ borderColor: `${AZUL_MP}55`, backgroundColor: `${AZUL_MP}12` }}>
+      <View className="flex-row items-center gap-2.5">
+        <View className="h-9 w-9 items-center justify-center rounded-full" style={{ backgroundColor: AZUL_MP }}>
+          <Icone nome="shield" tamanho={17} cor="#ffffff" />
+        </View>
+        <View className="flex-1">
+          <Text className="text-[15px] font-bold text-tinta">Pagamento seguro via Mercado Pago</Text>
+          <Text className="text-xs text-tinta-2">A mesma plataforma de pagamentos do Mercado Livre</Text>
+        </View>
+      </View>
+      <Text className="text-xs leading-5 text-tinta-2">
+        O Pix e o cartão são processados pelo Mercado Pago. O WESFIN nunca pede senha, nem dados do cartão por mensagem ou e-mail, e o Plus é liberado aqui assim que o Mercado Pago confirma o pagamento.
+      </Text>
+    </View>
+  );
+}
 
 const VANTAGENS = [
   { icone: 'message-circle', titulo: 'WESIA ilimitada', gratis: '15 comandos por mês', plus: 'Sem limite, por texto e voz' },
@@ -178,6 +213,7 @@ export default function Assinatura() {
 
             {web ? (
               <View className="gap-4 rounded-3xl border border-borda bg-cartao p-5">
+                <SeloMercadoPago />
                 <Segmentado
                   valor={forma}
                   onChange={setForma}
@@ -190,6 +226,12 @@ export default function Assinatura() {
                     <Text className="text-sm text-tinta-2">
                       Renova sozinho {escolhido === 'anual' ? 'todo ano' : 'todo mês'} no cartão. Cancele quando quiser, aqui mesmo.
                     </Text>
+                    <View className="flex-row items-center gap-2 rounded-xl bg-fundo px-3 py-2">
+                      <Icone nome="shield" tamanho={14} cor={AZUL_MP} />
+                      <Text className="flex-1 text-xs text-tinta-2">
+                        Os campos abaixo são do <Text className="font-semibold text-tinta">formulário seguro do Mercado Pago</Text>. O número do cartão vai direto para eles: o WESFIN não vê nem guarda.
+                      </Text>
+                    </View>
                     <CartaoMercadoPago
                       publicKey={dados.public_key}
                       valor={planos[escolhido].valor}
@@ -204,7 +246,7 @@ export default function Assinatura() {
                 <View className="flex-row items-center gap-2">
                   <Icone nome="lock" tamanho={13} cor="mudo" />
                   <Text className="flex-1 text-xs text-tinta-mudo">
-                    Pagamento processado pelo Mercado Pago.{forma === 'cartao' ? ' Os dados do cartão não passam pelo WESFIN.' : ''}
+                    Conexão protegida (HTTPS). O comprovante de cada pagamento fica em "Meus pagamentos", logo abaixo.
                   </Text>
                 </View>
               </View>
@@ -312,6 +354,7 @@ function CartaoPlano({ chave, plano, mensal, ativo, aoEscolher }) {
 function PagarPix({ plano, pix, gerando, aoGerar, aoCopiar }) {
   const [restante, setRestante] = useState('');
   const copiado = useRef(null);
+  const recebedor = nomeRecebedorPix(pix?.pix_copia_cola);
 
   useEffect(() => {
     if (!pix?.expira_em) return undefined;
@@ -340,7 +383,7 @@ function PagarPix({ plano, pix, gerando, aoGerar, aoCopiar }) {
           Pague {brl(plano.valor)} com Pix e o Plus é liberado assim que o pagamento cair, em segundos. Sem renovação automática: perto de vencer, avisamos para pagar de novo.
         </Text>
         {pix && pix.status !== 'pendente' ? <Text className="text-sm text-saida-texto">O Pix anterior expirou. Gere um novo.</Text> : null}
-        <Botao titulo={gerando ? 'Gerando…' : `Gerar Pix de ${brl(plano.valor)}`} icone="maximize" onPress={aoGerar} disabled={gerando} className="self-start" />
+        <Botao titulo={gerando ? 'Gerando…' : `Gerar Pix de ${brl(plano.valor)} pelo Mercado Pago`} icone="maximize" onPress={aoGerar} disabled={gerando} className="self-start" />
       </View>
     );
   }
@@ -357,6 +400,13 @@ function PagarPix({ plano, pix, gerando, aoGerar, aoCopiar }) {
         </View>
       ) : null}
       <Text className="text-center text-xs text-tinta-mudo">Abra o app do seu banco, escolha Pix e leia o QR code, ou copie o código abaixo.</Text>
+      <View className="w-full gap-1 rounded-2xl border border-borda bg-fundo p-3">
+        <Text className="text-xs font-semibold uppercase tracking-wider text-tinta-mudo">Confira no app do banco antes de pagar</Text>
+        {recebedor ? (
+          <Text className="text-sm text-tinta-2">Recebedor: <Text className="font-semibold text-tinta">{recebedor}</Text></Text>
+        ) : null}
+        <Text className="text-sm text-tinta-2">Valor: <Text className="font-semibold text-tinta">{brl(plano.valor)}</Text> · Instituição: <Text className="font-semibold text-tinta">Mercado Pago</Text></Text>
+      </View>
       <View className="w-full flex-row items-center gap-2 rounded-2xl border border-borda bg-fundo p-2 pl-3">
         <Text ref={copiado} selectable numberOfLines={1} className="flex-1 font-mono text-xs text-tinta-2">{pix.pix_copia_cola}</Text>
         <Botao titulo="Copiar" icone="copy" onPress={copiar} />

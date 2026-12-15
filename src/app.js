@@ -16,6 +16,7 @@ import adminRoutes from './routes/admin.js';
 import assinaturaRoutes from './routes/assinatura.js';
 import webhookMercadoPago from './routes/webhookMercadoPago.js';
 import { CABECALHOS_API } from './seguranca.js';
+import { HttpError } from './db.js';
 
 // A API em si. Roda local por src/server.js e no Netlify por netlify/functions/api.mjs.
 const app = express();
@@ -68,7 +69,9 @@ app.use('/api', (req, res) => res.status(404).json({ erro: 'Rota não encontrada
 app.use((err, req, res, next) => {
   const status = err.status || err.statusCode || 500;
   if (status >= 500) console.error(err);
-  res.status(status).json({ erro: status >= 500 ? 'Erro interno, tente novamente' : err.message });
+  // Erros previstos (HttpError) mostram a mensagem; os inesperados, só a genérica.
+  const previsto = err instanceof HttpError;
+  res.status(status).json({ erro: status >= 500 && !previsto ? 'Erro interno, tente novamente' : err.message });
 });
 
 export default app;

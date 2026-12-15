@@ -216,6 +216,14 @@ router.post('/', async (req, res) => {
   const { vocab, textos } = robo;
   if (semComandos(req)) return responderLimite(req, res);
   if (req.body?.guiado) return registrarGuiado(req, res);
+  // Escolheu uma categoria existente depois de dizer Não a criar uma nova: registra a
+  // frase original (com data, cartão, parcelas...) nessa categoria.
+  if (req.body?.confirmando && req.body?.categoria_id) {
+    const original = v.texto(req.body.confirmando, 'a mensagem original', { max: 200 });
+    const categoriaId = v.id(req.body.categoria_id, 'categoria');
+    await garantirCategoria(req, categoriaId);
+    return registrar(req, res, robo, original, { semCorrecao: true, categoriaId });
+  }
   const mensagem = v.texto(req.body?.mensagem, 'a mensagem', { max: 200 });
 
   // Resposta a uma pergunta do robô ("criar a categoria?"): pelo botão (`resposta`)
@@ -232,7 +240,8 @@ router.post('/', async (req, res) => {
       if (resposta === true) return registrarCorrigido(req, res, robo, original);
       if (resposta === false) return registrar(req, res, robo, original, { semCorrecao: true, confirmacao: 'nao' });
     } else {
-      if (resposta === false) return res.json({ resposta: textos.cancelado, confirmacao: 'nao' });
+      // Não criar: oferece as categorias que já existem (ou cancelar).
+      if (resposta === false) return registrar(req, res, robo, original, { semCorrecao: true, confirmacao: 'nao', escolherCategoria: true });
       if (resposta === true) return registrar(req, res, robo, original, { criarCategoria: true, confirmacao: 'sim' });
     }
   }
@@ -263,7 +272,7 @@ async function extrasDaConta(req) {
   return { cartoes, metas };
 }
 
-async function registrar(req, res, { vocab, textos }, mensagem, { criarCategoria = false, semCorrecao = criarCategoria, confirmacao, aviso } = {}) {
+async function registrar(req, res, { vocab, textos }, mensagem, { criarCategoria = false, semCorrecao = criarCategoria, confirmacao, aviso, escolherCategoria = false, categoriaId = null } = {}) {
   const [categorias, extras] = await Promise.all([categoriasDoUsuario(req), extrasDaConta(req)]);
 
   // Palavra desconhecida parecida com uma conhecida: pergunta antes ("Você quis dizer...?").
@@ -295,11 +304,17 @@ async function registrar(req, res, { vocab, textos }, mensagem, { criarCategoria
     return res.json({ resposta: textos.guia_nao_entendi, guia, confirmacao });
   }
 
+  if (categoriaId) lido.categoria_id = categoriaId;
   lido.categoria_id ??= await categoriaPorHistorico(req, lido.descricao, lido.tipo);
 
   // A categoria precisa existir: sem ela, pergunta antes de gravar.
   let categoriaCriada = false;
   if (!lido.categoria_id) {
+    if (escolherCategoria) {
+      const doTipo = categorias.filter((c) => c.tipo === lido.tipo || c.tipo === 'ambos');
+      if (!doTipo.length) return res.json({ resposta: textos.cancelado, confirmacao });
+      return res.json({ resposta: textos.escolher_categoria, escolher: { tipo: lido.tipo, original: mensagem }, confirmacao });
+    }
     if (!criarCategoria) {
       return res.json({
         resposta: preencher(textos.pergunta_categoria, { categoria: lido.categoriaSugerida }),

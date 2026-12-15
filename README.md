@@ -23,6 +23,7 @@ App financeiro simples, web e celular: entradas, saídas e investimentos, contas
 | Compartilhar conta | Convide outro Gmail (WESIA Plus); crie outras contas (Casa, Empresa…) |
 | Minha assinatura | Plano atual, planos do WESIA Plus, pagamento com Pix ou cartão dentro do site e histórico de pagamentos |
 | Histórico | Quem fez o quê, com data e hora |
+| Baixar lançamentos | Escolha o período (ou um atalho: este mês, mês passado, últimos 3 meses, este ano, ano passado) e baixe uma planilha CSV que abre no Excel e no Google Planilhas (`GET /api/transacoes/exportar?inicio=AAAA-MM-DD&fim=AAAA-MM-DD`, até 5 anos). No celular, o arquivo vai pelo compartilhar do sistema |
 | `/admin` | Login próprio (tabela `administradores`), lista e exclusão de usuários, Plus de cortesia |
 
 ### Comandos do registro rápido
@@ -30,7 +31,7 @@ App financeiro simples, web e celular: entradas, saídas e investimentos, contas
 Toda mensagem precisa de **tipo + descrição + valor**; sem um deles nada é gravado
 ("saida 10" e "saida EUA" são recusados, "saida EUA 10" é aceito).
 A categoria precisa estar cadastrada (por palavra da frase, `#tag` ou lançamento anterior igual). Se não estiver,
-o robô pergunta se deve criar a categoria (a `#tag` ou a primeira palavra da descrição): **Sim** cria e registra, **Não** cancela.
+o robô pergunta se deve criar a categoria (a `#tag` ou a primeira palavra da descrição): **Sim** cria e registra; **Não** mostra as categorias que já existem em botões (texto `escolher_categoria`, migração 013), e a escolhida recebe o lançamento com tudo o que a frase dizia (data, cartão, parcelas); **Cancelar** desiste.
 Dá para responder pelos botões ou digitando (sim/não); qualquer outra resposta encerra a pergunta.
 
 O que o robô sabe fica no banco: `robo_palavras` (que palavra significa tipo, mensal, a pagar, ontem, sim, não, comandos) e `robo_respostas` (textos, com `{campo}` substituído). Edite pelo /admin → Treinamento da IA (vale na hora) ou pelo Table Editor do Supabase (recarrega em até 1 minuto).

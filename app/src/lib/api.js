@@ -8,7 +8,7 @@ let aoExpirar = () => {};
 export const definirContaAtual = (id) => { contaAtual = id; };
 export const quandoSessaoExpirar = (fn) => { aoExpirar = fn; };
 
-async function chamar(caminho, { metodo = 'GET', corpo, tipo = 'usuario' } = {}) {
+async function chamar(caminho, { metodo = 'GET', corpo, tipo = 'usuario', texto = false } = {}) {
   const headers = {};
   if (corpo !== undefined) headers['Content-Type'] = 'application/json';
   if (tipo === 'usuario' && contaAtual) headers['X-Conta-Id'] = contaAtual;
@@ -21,6 +21,7 @@ async function chamar(caminho, { metodo = 'GET', corpo, tipo = 'usuario' } = {})
     body: corpo !== undefined ? JSON.stringify(corpo) : undefined,
     credentials: 'include', // envia o cookie de sessão (web)
   });
+  if (texto && resposta.ok) return resposta.text();
   const dados = resposta.status === 204 ? null : await resposta.json().catch(() => null);
   if (resposta.status === 401 && tipo === 'usuario' && caminho !== '/auth/google') aoExpirar();
   if (!resposta.ok) {
@@ -32,6 +33,8 @@ async function chamar(caminho, { metodo = 'GET', corpo, tipo = 'usuario' } = {})
 }
 
 export const api = (caminho, opcoes) => chamar(caminho, opcoes);
+// Resposta em texto (ex.: CSV dos lançamentos).
+export const apiTexto = (caminho) => chamar(caminho, { texto: true });
 export const apiAdmin = (caminho, opcoes = {}) => chamar(`/admin${caminho}`, { ...opcoes, tipo: 'admin' });
 
 // Login: no celular o identificador volta no corpo e vai para o SecureStore;

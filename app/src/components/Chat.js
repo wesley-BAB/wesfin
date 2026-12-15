@@ -171,6 +171,8 @@ export function Chat() {
     const dados = { ...guia.dados };
     if (guia.etapa === 'tipo') dados.tipo = resposta;
     else if (guia.etapa === 'valor') dados.valor = resposta;
+    // Categoria escolhida depois do Não: registra a frase original nessa categoria.
+    else if (dados.original) return conversar({ mensagem: resposta.rotulo ?? 'categoria', confirmando: dados.original, categoria_id: resposta.categoria_id });
     else return conversar({ guiado: { ...dados, ...resposta } });
     perguntar(dados);
     return undefined;
@@ -183,7 +185,11 @@ export function Chat() {
       if (r.uso) setUso(r.uso);
       // Respondeu a pergunta com sim/não aceito? Senão ela fica encerrada e os botões somem de ação.
       if (pergunta) marcar(pergunta.id, r.confirmacao ?? 'encerrada');
-      const extra = r.pergunta ? { pergunta: r.pergunta, original: r.original ?? corpo.mensagem } : {};
+      const extra = r.pergunta
+        ? { pergunta: r.pergunta, original: r.original ?? corpo.mensagem }
+        : r.escolher // disse Não a criar: botões com as categorias existentes
+          ? { guia: { etapa: 'categoria', dados: { tipo: r.escolher.tipo, original: r.escolher.original } } }
+          : {};
       dizer(r.resposta, { erro: r.erro, transacao: r.transacao, limite: r.limite, ...extra });
       if (r.guia) perguntar(r.guia); // não entendeu: segue perguntando só o que falta
       if (r.transacao) {
@@ -234,6 +240,8 @@ export function Chat() {
     }
     if (qual === 'categoria') {
       const existente = categorias.find((c) => (c.tipo === dados.tipo || c.tipo === 'ambos') && normalizar(c.nome) === n);
+      // Depois do Não só valem as categorias existentes; outro texto vira mensagem nova.
+      if (dados.original && !existente) return false;
       marcar(m.id, existente?.id ?? 'respondida');
       avancar(m.guia, existente ? { categoria_id: existente.id } : { categoria_nome: msg });
       return true;
@@ -287,7 +295,7 @@ export function Chat() {
     }
     marcar(m.id, opcao.valor);
     setMensagens((lista) => [...lista, mensagem(opcao.rotulo, 'eu')]);
-    avancar(m.guia, m.guia.etapa === 'categoria' ? { categoria_id: opcao.valor } : opcao.valor);
+    avancar(m.guia, m.guia.etapa === 'categoria' ? { categoria_id: opcao.valor, rotulo: opcao.rotulo } : opcao.valor);
   }
 
   function cancelarGuia(m) {
@@ -549,8 +557,9 @@ function OpcoesGuia({ m, opcoes, mais = [], aoEscolher, aoMais, aoCancelar }) {
         </View>
       ) : null}
       {ativo && m.guia.etapa !== 'fim' && (temDados || m.guia.etapa !== 'tipo') ? (
-        <Pressable onPress={() => aoCancelar(m)} className="self-start py-1">
-          <Text className="text-xs font-semibold text-tinta-mudo">Cancelar</Text>
+        <Pressable onPress={() => aoCancelar(m)} accessibilityLabel="Cancelar lançamento" className="flex-row items-center gap-1 self-start rounded-full border border-borda bg-cartao px-3 py-1.5 active:bg-saida-fundo">
+          <Icone nome="x" tamanho={13} cor="saida" />
+          <Text className="text-xs font-semibold text-saida-texto">Cancelar</Text>
         </Pressable>
       ) : null}
       {m.resposta === 'encerrada' && opcoes.length ? <Text className="text-[11px] text-tinta-mudo">Pergunta encerrada</Text> : null}

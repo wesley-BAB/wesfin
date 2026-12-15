@@ -18,6 +18,7 @@ export const MENU = [
   { rota: '/categorias', titulo: 'Minhas categorias', icone: 'tag' },
   { rota: '/compartilhar', titulo: 'Compartilhar conta', icone: 'users', plus: true },
   { rota: '/historico', titulo: 'Histórico', icone: 'clock' },
+  { rota: '/exportar', titulo: 'Baixar lançamentos', icone: 'download' },
   { rota: '/assinatura', titulo: 'Minha assinatura', icone: 'star' },
 ];
 
@@ -38,10 +39,10 @@ function FaixaPlano({ plano, aoTocar }) {
       <View className="flex-row items-center gap-2">
         <Icone nome="zap" tamanho={15} cor="#ffffff" />
         <Text className="flex-1 text-sm font-bold text-white">Seja WESIA Plus</Text>
-        <Text className="text-xs font-semibold text-white/90">R$ 9,99/mês no anual</Text>
       </View>
+      <Text className="text-xs font-semibold text-white/90">A partir de R$ 9,99/mês no anual</Text>
       <Text className="text-xs text-white/85">
-        {restam === null ? 'WESIA ilimitada e conta compartilhada.' : `${restam} de ${plano.uso.limite} comandos da WESIA este mês. No Plus é ilimitado.`}
+        {restam === null ? 'WESIA ilimitada e conta compartilhada.' : `Restam ${restam} de ${plano.uso.limite} comandos da WESIA este mês. No Plus é ilimitado.`}
       </Text>
     </Pressable>
   );
