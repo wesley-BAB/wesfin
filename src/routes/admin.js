@@ -8,6 +8,7 @@ import { config } from '../config.js';
 import { conferirSenha } from '../senha.js';
 import * as v from '../validacao.js';
 import treinamentoRobo from './adminRobo.js';
+import wesiaDoUsuario from './adminWesiaUsuario.js';
 
 const router = Router();
 
@@ -53,6 +54,7 @@ router.use(autenticarAdmin);
 router.get('/me', (req, res) => res.json({ usuario: req.admin.usuario }));
 
 router.use('/robo', treinamentoRobo);
+router.use('/usuarios/:id/wesia', wesiaDoUsuario);
 
 // Todos os usuários do sistema, com contagens para ajudar na decisão de excluir.
 async function contar(tabela, campo, valor) {

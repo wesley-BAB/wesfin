@@ -16,7 +16,6 @@ App financeiro simples, web e celular: entradas, saídas e investimentos, contas
 | Financeiro | Saldo do período, entradas, saídas, a pagar, contas vencidas e lançamentos (dia / semana / mês) |
 | Importar e ler | Extrato/fatura em CSV, OFX ou PDF; Pix copia e cola e linha digitável de boleto (colando ou pela câmera); foto de comprovante (OCR no aparelho). Tudo passa por uma revisão antes de salvar. Ver "Captura rápida" abaixo |
 | Previsão e alertas | Como o mês deve fechar, quanto dá para gastar por dia, limite dos cartões, fatura alta, ritmo das metas, categorias contra o mês passado e alertas (inclusive de hábitos: assinatura que renova amanhã, salário que ainda não caiu, fatura x renda), sempre com os números usados |
-| O que a WESIA aprendeu | Só da pessoa: categoria escolhida por estabelecimento (trocar/esquecer), palavras que ela ensinou (esquecer), hábitos detectados (ligar/desligar o aviso, esquecer) e "Resetar tudo" (não mexe em lançamentos). Ver "WESIA autônoma" abaixo |
 | Gráficos | Entradas x saídas por dia/hora, gastos por categoria e maiores gastos |
 | Contas mensais | Lançamentos fixos que geram um "a pagar" por mês (ou entram na fatura, se forem no cartão) |
 | Cartões | Limite, fatura atual e faturas em aberto; abrir a fatura mostra as compras e o botão "Paguei a fatura" |
@@ -27,7 +26,7 @@ App financeiro simples, web e celular: entradas, saídas e investimentos, contas
 | Minha assinatura | Plano atual, planos do WESIA Plus, pagamento com Pix ou cartão dentro do site e histórico de pagamentos |
 | Histórico | Quem fez o quê, com data e hora |
 | Baixar lançamentos | Escolha o período (ou um atalho: este mês, mês passado, últimos 3 meses, este ano, ano passado) e baixe uma planilha CSV que abre no Excel e no Google Planilhas (`GET /api/transacoes/exportar?inicio=AAAA-MM-DD&fim=AAAA-MM-DD`, até 5 anos). No celular, o arquivo vai pelo compartilhar do sistema |
-| `/admin` | Login próprio (tabela `administradores`), lista e exclusão de usuários, Plus de cortesia, Treinamento da IA (vocabulário, respostas, fila de aprendizado e **Autonomia**: métricas, calibração, candidatos, quarentena, simulação, critérios e classificador) |
+| `/admin` | Login próprio (tabela `administradores`), lista e exclusão de usuários, Plus de cortesia, **WESIA aprendeu** de cada usuário (categoria por estabelecimento, palavras ensinadas e hábitos: trocar, esquecer, ligar/desligar aviso e resetar, sem mexer em lançamentos; o usuário não vê essa tela), Treinamento da IA (vocabulário, respostas, fila de aprendizado e **Autonomia**: métricas, calibração, candidatos, quarentena, simulação, critérios e classificador) |
 
 ### Comandos do registro rápido
 
@@ -168,7 +167,7 @@ A WESIA aprende com as confirmações e correções, primeiro para cada pessoa; 
 - editar a categoria: −1 na sugerida, +1 na escolhida (e a escolha vira preferência só da pessoa); editar o tipo: −1 nas palavras de tipo; editar a data: −1 nas palavras de data; editar o valor: −1 no valor;
 - Desfazer (botão do chat, `DELETE /api/transacoes/:id?desfazer=1`) ou apagar em até 10 min: provável erro, −0,5 em tudo, **sem apagar o que foi aprendido**; apagar depois disso é neutro; negar a confirmação: −1.
 
-**Fase 2: aprendizado por pessoa.** Palavras (`robo_palavras.usuario_id`), estabelecimento → categoria (`categorias_aprendidas`, ensinado ao corrigir a categoria no chat, na revisão de importação ou editando um lançamento) e hábitos (`wesia_habitos`) valem só para quem ensinou. Na leitura vale global + pessoa, e **a pessoa vence**: se ela usa "pix" como entrada e a global diz saída, para ela é entrada; a categoria que ela escolheu para o estabelecimento vence o nome encontrado na frase (a `#tag` e o botão continuam mandando). Tela **O que a WESIA aprendeu** (menu) e `/api/wesia/*`. "Resetar" apaga palavras, preferências e hábitos dela e faz o classificador individual ignorar os eventos anteriores; lançamentos, categorias e o histórico de eventos ficam.
+**Fase 2: aprendizado por pessoa.** Palavras (`robo_palavras.usuario_id`), estabelecimento → categoria (`categorias_aprendidas`, ensinado ao corrigir a categoria no chat, na revisão de importação ou editando um lançamento) e hábitos (`wesia_habitos`) valem só para quem ensinou. Na leitura vale global + pessoa, e **a pessoa vence**: se ela usa "pix" como entrada e a global diz saída, para ela é entrada; a categoria que ela escolheu para o estabelecimento vence o nome encontrado na frase (a `#tag` e o botão continuam mandando). O que a WESIA aprendeu sobre cada pessoa **só o admin vê**: /admin → Usuários → **WESIA aprendeu** (`/api/admin/usuarios/:id/wesia/*`); o usuário não tem essa tela. "Resetar" apaga palavras, preferências e hábitos da pessoa e faz o classificador individual ignorar os eventos anteriores; lançamentos, categorias e o histórico de eventos ficam.
 
 **Fase 3: confiança explicável e política de ação.** Parte da conta do parser (tipo 0,35/0,30/0,25 + valor 0,30 ou 0,10 se incomum + categoria + data) e ajusta: conflito de tipos (−0,2, não grava), dois valores (−0,15) ou duas categorias (−0,1) na frase, tipo por abreviação (−0,05), palavra ensinada pela própria pessoa (+0,02), histórico da palavra (precisão < 80% em 5+ usos: −0,15 e confirmação obrigatória; ≥ 95%: +0,02; palavra da pessoa é medida pelo uso dela), voz (−0,05), classificador discordando forte (−0,1 e confirmação), classificador concordando (+0,03, **só quando as regras já liberaram**: ele não lê valor nem data) e gasto muito acima do padrão da categoria (confirmação: "Esse gasto está muito acima do seu padrão em Lazer (média de R$ 20,00). Confirmo mesmo assim?"). Cada ajuste vira um motivo com o efeito. Política (configurável):
 - **alta** (≥ 0,8): grava direto, com Desfazer;
@@ -201,10 +200,10 @@ O chat nunca mostra percentual. No /admin, a precisão real por faixa só é cha
 
 | Rota | O que faz |
 |---|---|
-| `GET /api/wesia/aprendizado` | Palavras, estabelecimentos e hábitos da pessoa |
-| `DELETE /api/wesia/palavras/:id`, `PATCH/DELETE /api/wesia/estabelecimentos/:id` | Esquecer palavra; trocar ou esquecer a categoria de um estabelecimento |
-| `PATCH /api/wesia/habitos/:id` `{ alertar }`, `DELETE /api/wesia/habitos/:id` | Ligar/desligar o aviso; esquecer (não volta a ser detectado) |
-| `POST /api/wesia/resetar` | Esquece tudo da pessoa (não mexe em lançamentos) |
+| `GET /api/admin/usuarios/:id/wesia` | Palavras, estabelecimentos e hábitos do usuário (e as categorias dele, para trocar) |
+| `DELETE .../wesia/palavras/:p`, `PATCH/DELETE .../wesia/estabelecimentos/:e` | Esquecer palavra; trocar (só para uma categoria do próprio usuário) ou esquecer a categoria de um estabelecimento |
+| `PATCH .../wesia/habitos/:h` `{ alertar }`, `DELETE .../wesia/habitos/:h` | Ligar/desligar o aviso; esquecer (não volta a ser detectado) |
+| `POST .../wesia/resetar` | Esquece tudo do usuário (não mexe em lançamentos) |
 | `GET /api/admin/robo/autonomia/resumo?dias=30` | Totais, calibração e candidatos por estado |
 | `GET .../regras`, `GET .../aprendizados` | Palavras com mais acerto/erro; aprendizados agregados |
 | `GET .../candidatos?estado=` | Candidatos com critérios, simulação e auditoria |
@@ -274,12 +273,12 @@ src/                         API Express
   services/previsao.js       previsão do mês, seguro por dia, metas, faturas e alertas (sem LLM)
   services/wesia-*.js        autonomia da WESIA: eventos e sinais, confiança, candidatos/quarentena,
                              simulação e frases douradas, classificador, hábitos, config, comandos, aprendizado por pessoa
-  routes/                    auth, contas, categorias, transacoes, recorrencias, chat, importar, previsao, wesia, logs,
-                             admin (adminRobo e adminAutonomia)
+  routes/                    auth, contas, categorias, transacoes, recorrencias, chat, importar, previsao, logs,
+                             admin (adminRobo, adminAutonomia e adminWesiaUsuario)
 app/                         Expo + NativeWind
   src/app/                   telas (Expo Router)
   src/components/            Topo (menu), Chat, Resumo (cards), Graficos, Transacoes, Revisao, LeitorCamera,
-                             TreinamentoIA e AutonomiaIA (/admin), CampoPalavra, ui
+                             TreinamentoIA, AutonomiaIA e AprendizadoUsuario (/admin), CampoPalavra, ui
   src/lib/                   api, sessao, arquivos, ocr, compartilhado (versões web e .native)
   public/sw.js               service worker do "Compartilhar com o WESFIN" (PWA)
 supabase/                    schema e migrações

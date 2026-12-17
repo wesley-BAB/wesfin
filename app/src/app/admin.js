@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Marca, NomeMarca } from '../components/Marca';
 import { Avatar } from '../components/Topo';
 import { TreinamentoIA } from '../components/TreinamentoIA';
+import { AprendizadoUsuario } from '../components/AprendizadoUsuario';
 import { Botao, BotaoMini, Campo, FolhaTexto, Icone, Vazio } from '../components/ui';
 import { IconeWesia } from '../components/Wesia';
 import { apiAdmin, entrarAdmin, sairAdmin } from '../lib/api';
@@ -70,6 +71,7 @@ function PainelAdmin({ admin, aoSair }) {
   const [aviso, setAviso] = useState(null);
   const [aba, setAba] = useState('usuarios');
   const [darPlusPara, setDarPlusPara] = useState(null);
+  const [aprendizadoDe, setAprendizadoDe] = useState(null);
   const timerAviso = useRef();
 
   const avisar = useCallback((texto) => {
@@ -196,6 +198,7 @@ function PainelAdmin({ admin, aoSair }) {
                     ) : (
                       <BotaoMini titulo="Dar Plus" icone="star" tom="ok" onPress={() => setDarPlusPara(u)} />
                     )}
+                    <BotaoMini titulo="WESIA aprendeu" icone="book-open" onPress={() => setAprendizadoDe(u)} />
                     <BotaoMini titulo="Excluir" icone="trash-2" tom="perigo" onPress={() => excluir(u)} />
                   </View>
                 ))}
@@ -213,6 +216,7 @@ function PainelAdmin({ admin, aoSair }) {
         aoFechar={() => setDarPlusPara(null)}
         aoSalvar={darPlus}
       />
+      <AprendizadoUsuario usuario={aprendizadoDe} aoFechar={() => setAprendizadoDe(null)} avisar={avisar} />
     </SafeAreaView>
   );
 }
