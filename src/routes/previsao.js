@@ -8,7 +8,7 @@ const router = Router();
 
 router.get('/', async (req, res) => {
   const { preferencias } = await q(db.from('usuarios').select('preferencias').eq('id', req.usuario.id).single());
-  res.json(await previsaoDaConta(req.conta.id, { diasLembrete: preferencias?.lembrete_dias ?? 3 }));
+  res.json(await previsaoDaConta(req.conta.id, { diasLembrete: preferencias?.lembrete_dias ?? 3, usuarioId: req.usuario.id }));
 });
 
 export default router;

@@ -104,6 +104,7 @@ export function Revisao({ dados, cartoes = [], aoConcluir, aoCancelar }) {
             ocorrencia: i.ocorrencia,
             permitir_duplicado: Boolean(i.duplicado || i.parecido),
             original: i.original,
+            confianca: i.confianca,
           })),
         },
       });

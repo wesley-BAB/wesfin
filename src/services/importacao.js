@@ -8,6 +8,7 @@ import { TAMANHO_MAXIMO, chaveEstabelecimento, decodificarTexto, impressaoDigita
 import { lerCsv } from './extrato-csv.js';
 import { lerOfx, pareceOfx } from './extrato-ofx.js';
 import { lerPdf, parecePdf } from './extrato-pdf.js';
+import { registrarEventosDeRevisao } from './wesia-eventos.js';
 
 // Importação com revisão: tudo que é lido de arquivo, Pix, boleto ou foto vira
 // "item de revisão" e só é gravado quando a pessoa aprova na tela (POST /confirmar).
@@ -313,7 +314,10 @@ export async function confirmarItens(req, { importacaoId, cartao, itens }) {
       importacao_id: importacao.id,
     };
   });
-  for (const lote of lotes(linhas, 500)) await q(db.from('transacoes').insert(lote));
+  const ids = [];
+  for (const lote of lotes(linhas, 500)) ids.push(...(await q(db.from('transacoes').insert(lote).select('id'))).map((t) => t.id));
+  // WESIA: cada item revisado é um evento (confirmou ou editou), sem a descrição.
+  await registrarEventosDeRevisao({ usuarioId: req.usuario.id, contaId: req.conta.id, origem: importacao.origem, itens: gravar, ids });
 
   // Correções de categoria viram preferência só desta pessoa, por estabelecimento.
   const correcoes = new Map();

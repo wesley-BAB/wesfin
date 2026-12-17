@@ -1,0 +1,73 @@
+// Frases douradas da WESIA (fase 5): sintéticas e anonimizadas, com o resultado esperado.
+// Servem a três coisas: a suíte de testes, a simulação antes de promover uma regra (somadas
+// às frases históricas confirmadas) e o treino inicial do classificador de tipo.
+// `perigosa`: qualquer piora aqui bloqueia a promoção, mesmo abaixo do limite de piora.
+// Esperado: tipo, valor, categoria (nome), status, dias_atras, comando ou incompleto.
+
+const s = (frase, esperado, perigosa = false) => ({ frase, esperado, perigosa });
+
+export const FRASES_DOURADAS = [
+  // Casos perigosos.
+  s('recebi um extra de 500', { tipo: 'entrada', valor: 500, categoria: 'Extra' }, true),
+  s('ganhei 100 na aposta', { tipo: 'entrada', valor: 100 }, true),
+  s('gastei 30 na aposta', { tipo: 'saida', valor: 30 }, true),
+  s('paguei 20 de aposta', { tipo: 'saida', valor: 20 }, true),
+  s('paguei o boleto de 400', { tipo: 'saida', valor: 400, status: 'pago' }, true),
+  s('paguei boleto da luz 180', { tipo: 'saida', valor: 180, status: 'pago' }, true),
+  s('gastei 40', { incompleto: true }, true),
+  s('recebi 300', { incompleto: true }, true),
+  s('oi, gastei 50 no mercado', { tipo: 'saida', valor: 50 }, true),
+  s('bom dia wesia, recebi 3000 de salario', { tipo: 'entrada', valor: 3000, categoria: 'Salário' }, true),
+  s('ola wesia gastei 25 no uber', { tipo: 'saida', valor: 25 }, true),
+  s('oi, saldo', { comando: 'saldo' }, true),
+  s('saldo por favor', { comando: 'saldo' }, true),
+  s('wesia, fatura', { comando: 'fatura' }, true),
+  s('mostrar entradas de dezembro', { comando: 'consulta' }, true),
+  s('gerar relatorio de dezembro', { comando: 'consulta' }, true),
+  s('como vou fechar o mes?', { comando: 'previsao' }, true),
+  s('posso gastar 200 hoje?', { comando: 'posso_gastar' }, true),
+  s('quanto posso gastar por dia?', { comando: 'gasto_diario' }, true),
+  s('minha fatura esta alta?', { comando: 'fatura_alta' }, true),
+  s('vou bater minha meta?', { comando: 'meta_ritmo' }, true),
+  s('ajuda', { comando: 'ajuda' }, true),
+
+  // Lançamentos comuns.
+  s('gastei 32,90 ifood ontem', { tipo: 'saida', valor: 32.9, dias_atras: 1 }),
+  s('saida luz 180 mensal pendente', { tipo: 'saida', valor: 180, status: 'a_pagar' }),
+  s('entrada salario 3500', { tipo: 'entrada', valor: 3500, categoria: 'Salário' }),
+  s('investimento tesouro 500', { tipo: 'investimento', valor: 500, categoria: 'Investimentos' }),
+  s('guardei 200 na poupanca', { tipo: 'investimento', valor: 200 }),
+  s('comprei pao 12', { tipo: 'saida', valor: 12 }),
+  s('paguei aluguel 1500', { tipo: 'saida', valor: 1500 }),
+  s('recebi 250 de freela', { tipo: 'entrada', valor: 250 }),
+  s('vendi a bicicleta 800', { tipo: 'entrada', valor: 800 }),
+  s('aportei 1000 no cdb', { tipo: 'investimento', valor: 1000 }),
+  s('gasto uber 25', { tipo: 'saida', valor: 25 }),
+  s('gastei 45 na farmacia', { tipo: 'saida', valor: 45 }),
+  s('saida mercado 120 #alimentacao', { tipo: 'saida', valor: 120, categoria: 'Alimentação' }),
+  s('gastei 80 no lazer', { tipo: 'saida', valor: 80, categoria: 'Lazer' }),
+  s('gastei 300 em saude', { tipo: 'saida', valor: 300, categoria: 'Saúde' }),
+  s('entrada extra 200', { tipo: 'entrada', valor: 200, categoria: 'Extra' }),
+  s('despesa escola 900', { tipo: 'saida', valor: 900 }),
+  s('paguei a conta de agua 95 ontem', { tipo: 'saida', valor: 95, dias_atras: 1 }),
+  s('gastei 60 pizza anteontem', { tipo: 'saida', valor: 60, dias_atras: 2 }),
+  s('recebi 1200 do aluguel do apartamento', { tipo: 'entrada', valor: 1200 }),
+  s('ganhei 50 de presente', { tipo: 'entrada', valor: 50 }),
+  s('investi 400 em acoes', { tipo: 'investimento', valor: 400 }),
+  s('apliquei 150 no fundo', { tipo: 'investimento', valor: 150 }),
+  s('reservei 100 pra viagem', { tipo: 'investimento', valor: 100 }),
+  s('comprei remedio 38,50', { tipo: 'saida', valor: 38.5 }),
+  s('paguei academia 120 mensal', { tipo: 'saida', valor: 120 }),
+  s('gastei 15 no estacionamento', { tipo: 'saida', valor: 15 }),
+  s('gastei 210 de gasolina', { tipo: 'saida', valor: 210 }),
+  s('paguei 89,90 internet', { tipo: 'saida', valor: 89.9 }),
+  s('recebi 700 de reembolso', { tipo: 'entrada', valor: 700 }),
+  s('vendi roupas 120', { tipo: 'entrada', valor: 120 }),
+  s('apliquei 2000 no tesouro direto', { tipo: 'investimento', valor: 2000 }),
+  s('saldo', { comando: 'saldo' }),
+  s('metas', { comando: 'metas' }),
+  s('dolar', { comando: 'cotacao' }),
+  s('relatorio anual', { comando: 'consulta' }),
+  s('mercado', { incompleto: true }),
+  s('50', { incompleto: true }),
+];

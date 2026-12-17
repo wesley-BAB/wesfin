@@ -15,7 +15,8 @@ App financeiro simples, web e celular: entradas, saídas e investimentos, contas
 | Início | Faixa verde animada com saudação e saldo livre do mês (conta até o valor; olhinho esconde os valores, preferência gravada no banco), resumo do mês, atalhos (Registrar, Registros, Cartões, Metas, Câmbio, Mensais, Gráficos), o que vence em breve, câmbio do dia e progresso das metas. Os efeitos ficam em `components/Animacoes.js` e respeitam o "reduzir movimento" do aparelho |
 | Financeiro | Saldo do período, entradas, saídas, a pagar, contas vencidas e lançamentos (dia / semana / mês) |
 | Importar e ler | Extrato/fatura em CSV, OFX ou PDF; Pix copia e cola e linha digitável de boleto (colando ou pela câmera); foto de comprovante (OCR no aparelho). Tudo passa por uma revisão antes de salvar. Ver "Captura rápida" abaixo |
-| Previsão e alertas | Como o mês deve fechar, quanto dá para gastar por dia, limite dos cartões, fatura alta, ritmo das metas, categorias contra o mês passado e alertas, sempre com os números usados |
+| Previsão e alertas | Como o mês deve fechar, quanto dá para gastar por dia, limite dos cartões, fatura alta, ritmo das metas, categorias contra o mês passado e alertas (inclusive de hábitos: assinatura que renova amanhã, salário que ainda não caiu, fatura x renda), sempre com os números usados |
+| O que a WESIA aprendeu | Só da pessoa: categoria escolhida por estabelecimento (trocar/esquecer), palavras que ela ensinou (esquecer), hábitos detectados (ligar/desligar o aviso, esquecer) e "Resetar tudo" (não mexe em lançamentos). Ver "WESIA autônoma" abaixo |
 | Gráficos | Entradas x saídas por dia/hora, gastos por categoria e maiores gastos |
 | Contas mensais | Lançamentos fixos que geram um "a pagar" por mês (ou entram na fatura, se forem no cartão) |
 | Cartões | Limite, fatura atual e faturas em aberto; abrir a fatura mostra as compras e o botão "Paguei a fatura" |
@@ -26,7 +27,7 @@ App financeiro simples, web e celular: entradas, saídas e investimentos, contas
 | Minha assinatura | Plano atual, planos do WESIA Plus, pagamento com Pix ou cartão dentro do site e histórico de pagamentos |
 | Histórico | Quem fez o quê, com data e hora |
 | Baixar lançamentos | Escolha o período (ou um atalho: este mês, mês passado, últimos 3 meses, este ano, ano passado) e baixe uma planilha CSV que abre no Excel e no Google Planilhas (`GET /api/transacoes/exportar?inicio=AAAA-MM-DD&fim=AAAA-MM-DD`, até 5 anos). No celular, o arquivo vai pelo compartilhar do sistema |
-| `/admin` | Login próprio (tabela `administradores`), lista e exclusão de usuários, Plus de cortesia, Treinamento da IA (vocabulário, respostas e fila de aprendizado) |
+| `/admin` | Login próprio (tabela `administradores`), lista e exclusão de usuários, Plus de cortesia, Treinamento da IA (vocabulário, respostas, fila de aprendizado e **Autonomia**: métricas, calibração, candidatos, quarentena, simulação, critérios e classificador) |
 
 ### Comandos do registro rápido
 
@@ -53,13 +54,13 @@ A WESIA continua determinística (regras + vocabulário no banco). O que ela nã
 - Abaixo disso, ou ambígua: "Entendi saída de R$ 15.000,00 em Alimentação. Confirma?" (texto `confirmar_lancamento`). Sim grava, Não cancela, e o desfecho vai para a fila.
 - Sem categoria cadastrada, a pergunta continua sendo a de criar a categoria. Quem já respondeu algo sobre a frase (Sim, correção, categoria escolhida no botão) não é perguntado de novo.
 
-**Fase 3: vocabulário por usuário e promoção (migração 015).** `robo_palavras.usuario_id`: vazio = global, preenchido = só daquele usuário. A WESIA mescla globais + as do usuário da conversa (cada uma paginada com `.range()`, em cache de 1 minuto). Palavra confirmada no chat entra só para quem confirmou. Quando 3+ usuários aprendem a mesma palavra com o mesmo significado, o /admin mostra "Sugestões de promoção"; Promover a torna global (sempre manual) e apaga as cópias por usuário.
+**Fase 3: vocabulário por usuário e promoção (migração 015).** `robo_palavras.usuario_id`: vazio = global, preenchido = só daquele usuário. A WESIA mescla globais + as do usuário da conversa (cada uma paginada com `.range()`, em cache de 1 minuto). Palavra confirmada no chat entra só para quem confirmou. Quando 3+ usuários aprendem a mesma palavra com o mesmo significado, ela vira candidata a global (desde a migração 019, com critérios, simulação e auditoria: ver "WESIA autônoma"). Promover mantém as cópias por usuário, para que reverter a promoção não tire a palavra de quem a ensinou.
 
 **Fase 4: internet só para consulta, LLM só como professor (migração 016).**
 - Cotações: além de "dólar"/"cotação", a WESIA cota outras moedas da AwesomeAPI quando a frase pede uma: "cotação do bitcoin", "libra hoje", "quanto está o peso argentino", "100 libras", "0,5 bitcoin" (USD, EUR, GBP, ARS, BTC, ETH, JPY, CAD, CHF, AUD, CNY). Toda resposta mostra a fonte e o horário da cotação.
 - Fallback por LLM, **desligado por padrão**: com `WESIA_LLM=1` e `ANTHROPIC_API_KEY`, quando o parser não entende, a WESIA pede ao modelo (`WESIA_LLM_MODELO`, padrão `claude-opus-5-5`) só um JSON `{ tipo, valor, descricao, categoria_sugerida, data, confianca }`, valida tudo, guarda em `robo_sugestoes_llm` e pergunta "Entendi ... Confirma?". O app devolve só o id da sugestão; no Sim o lançamento é gravado (categoria criada se não existir, o que a pergunta já avisa) e a frase fica na fila com a leitura do LLM. Cada sugestão vale uma vez, por 30 minutos, e só para quem a recebeu. Sem chave, o comportamento é o de antes (registro guiado). O LLM não navega na internet e nunca grava sozinho.
 
-**Como revisar a fila:** /admin → Treinamento da IA → **Fila de aprendizado** (o número de pendentes fica na aba e em destaque no topo). As frases que mais se repetem vêm primeiro. **Aprovar** pede o significado e a palavra (até 80 caracteres, já preenchida com a sugestão quando houver) e a cadastra no vocabulário global; **Rejeitar** aceita uma observação. As abas Aprovadas, Rejeitadas e Promovidas mostram quem revisou e quando.
+**Como revisar a fila:** /admin → Treinamento da IA → **Fila de aprendizado** (o número de pendentes fica na aba e em destaque no topo). As frases que mais se repetem vêm primeiro. **Aprovar** pede o significado e a palavra (até 100 caracteres, com contador; acima disso aparece o erro e o botão trava, nada é cortado; já preenchida com a sugestão quando houver) e a cadastra no vocabulário global; **Rejeitar** aceita uma observação. As abas Aprovadas, Rejeitadas e Promovidas mostram quem revisou e quando.
 
 | Rota (admin) | O que faz |
 |---|---|
@@ -158,6 +159,66 @@ Alimentar o WESFIN com o mínimo de digitação, **sem Open Finance, sem WhatsAp
 
 O que falta no app nativo exige **development build** (EAS), não roda no Expo Go: câmera com `npx expo install expo-camera` (plugin com a permissão de câmera) e `CameraView` com `barcodeScannerSettings: { barcodeTypes: ['qr', 'itf14'] }`; compartilhar com intent filter `SEND`/`SEND_MULTIPLE` no Android e Share Extension no iOS (ex.: `expo-share-intent`); OCR com um módulo de ML Kit. Enquanto isso, as versões `.native.js` (`LeitorCamera`, `ocr`, `compartilhado`) escondem os botões e o app mostra o caminho pelo site.
 
+### WESIA autônoma (migração 019)
+
+A WESIA aprende com as confirmações e correções, primeiro para cada pessoa; mede a própria confiança; simula uma regra antes de valer para todos; promove só com evidência; e põe em quarentena o que começa a errar. **Sem LLM, sem API paga e sem ação financeira externa.** Ela pode aprender e sugerir sozinha, mas não apaga lançamentos, não altera valores antigos e não ensina nada global fora dos critérios abaixo.
+
+**Fase 1: eventos e auditoria (`wesia_eventos`).** Cada frase do chat (texto, voz ou registro guiado) e cada item confirmado na revisão de importação, Pix, boleto ou foto vira um evento com: frase original (só do próprio usuário) e normalizada; `frase_anonima` só se não houver dado pessoal (nome, CPF/CNPJ, telefone, e-mail, chave Pix, link, sequência longa de dígitos: na dúvida, é pessoal e não vai para nada global); a leitura (tipo, valor, dias atrás, categoria e de onde veio, cartão, parcelas, recorrência, situação, comando); a confiança, a faixa e os motivos; as palavras do vocabulário usadas (global ou da pessoa); o palpite do classificador; a ação (gravou, confirmar, conflito, pedir_dado, nao_entendeu, sugeriu_correcao, consulta, revisao); e depois a resposta (confirmou, editou, desfez, apagou, ignorou, corrigiu, negou) com os campos alterados (antes/depois só em tipo, valor, categoria, data e situação; descrição só como "mudou"), o lançamento resultante e as datas. O evento é gravado antes de a resposta sair (o Sim/Não seguinte sempre encontra a pergunta). O desfecho vira **sinais**:
+- confirmar, ou gravar e ninguém mexer em 24 h ("ignorou"): +1 em cada palavra usada, na categoria e no tipo;
+- editar a categoria: −1 na sugerida, +1 na escolhida (e a escolha vira preferência só da pessoa); editar o tipo: −1 nas palavras de tipo; editar a data: −1 nas palavras de data; editar o valor: −1 no valor;
+- Desfazer (botão do chat, `DELETE /api/transacoes/:id?desfazer=1`) ou apagar em até 10 min: provável erro, −0,5 em tudo, **sem apagar o que foi aprendido**; apagar depois disso é neutro; negar a confirmação: −1.
+
+**Fase 2: aprendizado por pessoa.** Palavras (`robo_palavras.usuario_id`), estabelecimento → categoria (`categorias_aprendidas`, ensinado ao corrigir a categoria no chat, na revisão de importação ou editando um lançamento) e hábitos (`wesia_habitos`) valem só para quem ensinou. Na leitura vale global + pessoa, e **a pessoa vence**: se ela usa "pix" como entrada e a global diz saída, para ela é entrada; a categoria que ela escolheu para o estabelecimento vence o nome encontrado na frase (a `#tag` e o botão continuam mandando). Tela **O que a WESIA aprendeu** (menu) e `/api/wesia/*`. "Resetar" apaga palavras, preferências e hábitos dela e faz o classificador individual ignorar os eventos anteriores; lançamentos, categorias e o histórico de eventos ficam.
+
+**Fase 3: confiança explicável e política de ação.** Parte da conta do parser (tipo 0,35/0,30/0,25 + valor 0,30 ou 0,10 se incomum + categoria + data) e ajusta: conflito de tipos (−0,2, não grava), dois valores (−0,15) ou duas categorias (−0,1) na frase, tipo por abreviação (−0,05), palavra ensinada pela própria pessoa (+0,02), histórico da palavra (precisão < 80% em 5+ usos: −0,15 e confirmação obrigatória; ≥ 95%: +0,02; palavra da pessoa é medida pelo uso dela), voz (−0,05), classificador discordando forte (−0,1 e confirmação), classificador concordando (+0,03, **só quando as regras já liberaram**: ele não lê valor nem data) e gasto muito acima do padrão da categoria (confirmação: "Esse gasto está muito acima do seu padrão em Lazer (média de R$ 20,00). Confirmo mesmo assim?"). Cada ajuste vira um motivo com o efeito. Política (configurável):
+- **alta** (≥ 0,8): grava direto, com Desfazer;
+- **média** (≥ 0,55): "Entendi ... Confirma?" com um toque;
+- **baixa**: falta dado → pergunta só o que falta (registro guiado); nada faltando → confirma explicando a dúvida;
+- **conflito**: não grava e explica ("Fiquei em dúvida: a frase tem "paguei" (saída) e também "entrada" (entrada). Não gravei nada. ...").
+O chat nunca mostra percentual. No /admin, a precisão real por faixa só é chamada de **calibrada** com 30+ eventos e diferença de até 10 pontos entre previsto e real; antes disso aparece como estimativa.
+
+**Fase 4: candidatos, promoção e quarentena (`wesia_candidatos`, `wesia_auditoria`).** Estados: `individual` → `candidato_global` → `promovido` → `quarentena` / `rejeitado`. Promoção automática só se **todos** passarem: 3+ usuários diferentes; 5+ acertos medidos; no máximo 1 correção contrária; precisão ≥ 90%; nenhum significado oposto global; sem dado pessoal (nem dígitos); não é nome de categoria (de ninguém) virando gatilho de tipo; palavra distintiva (não está na lista de palavras comuns como "extra", "aposta", "boleto", "pix", "conta"; tamanho mínimo; para tipo, não aparece em frases de regressão de outro tipo); e a simulação aprovada. Falhou algum: fica individual ou vai para revisão no /admin, com cada critério ✓/✗ explicado. Depois de promovido continua medido: precisão desde a promoção < 80% em 5+ usos, ou conflito com um oposto global → **quarentena automática** (a global é desativada, quem ensinou continua com a dela), com motivo. O /admin reativa, edita antes de aprovar, reverte (tira a global; só volta a ser promovido pelo /admin: `bloqueado_auto`) ou rejeita. Toda mudança fica na auditoria com quem fez (`automatico` ou o admin), quando, motivo e evidências (usuários, acertos, erros, precisão, simulação). As aprovações manuais da fila e das promoções antigas também entram na auditoria. O ciclo (fechar "ignorados", reavaliar candidatos, conferir promovidos) roda a cada 10 min a partir do chat e pelo botão **Rodar ciclo agora**; um desfecho negativo confere a quarentena na hora.
+
+**Fase 5: simulação e regressão (`wesia_regressao`).** Frases confirmadas ou corrigidas, **só as anonimizadas**, viram casos com o resultado esperado (já corrigido). Somadas às **frases douradas** (`services/wesia-dourado.js`: 60 sintéticas, 22 marcadas como perigosas, como "recebi um extra de 500", "ganhei 100 na aposta", "paguei o boleto de 400", "gastei 40", "oi, gastei 50 no mercado", "oi wesia, saldo por favor"), cada frase é lida com o vocabulário global atual e com o candidato, pela mesma função do chat (`wesia-comandos.detectarComando` + parser), comparando tipo, valor, categoria, data, situação e comando. Bloqueia se piorar mais de 2% das frases ou **qualquer** frase perigosa. O relatório tem só contagens (melhoraram, pioraram, iguais) e exemplos das frases sintéticas.
+
+**Fase 6: classificador estatístico** (`services/wesia-classificador.js`): Naive Bayes multinomial em JavaScript, sem serviço externo. Tipo: modelo **global** treinado só com frases anonimizadas + sintéticas, versionado em `wesia_modelos` (métricas de acurácia e cobertura num teste separado; dá para voltar a uma versão anterior). Categoria: modelo **individual**, calculado na hora com as frases confirmadas da própria pessoa, nunca gravado nem misturado. Só apoio: as regras mandam em valor, data, Pix, boleto, parcelas e comandos; discordância forte pede confirmação. Liga/desliga em Critérios (`classificador.ligado`).
+
+**Fase 7: hábitos** (`services/wesia-habitos.js`), detectados a cada 6 h por pessoa e conta: lugar frequente e categoria de costume, entrada recorrente (dia provável do salário), assinatura/conta recorrente (mesmo valor e dia em 3+ meses, se não for uma conta mensal já configurada) e gasto semanal. Alertas na Previsão e no chat ("alertas"): assinatura que costuma renovar amanhã e ainda não foi lançada, salário que ainda não caiu, fatura comprometendo ≥ 30% da renda média, além dos que já existiam (categoria acima do mês passado, gasto fora do padrão, ritmo de meta, fechamento do mês). **Hábito nunca cria lançamento**; só a conta mensal que a pessoa configurar.
+
+**Fase 8: /admin → Treinamento da IA → Autonomia.** Visão geral (frases processadas, gravadas direto, confirmadas, corrigidas, negadas, desfeitas, não entendidas, conflitos; precisão por faixa de confiança, por ação e por origem; quantos candidatos em cada estado; modelo ativo), Candidatos (critérios, simulação, auditoria e os botões promover/rejeitar/quarentena/reativar/reverter/reavaliar; "Revisar e promover" mostra e deixa editar **exatamente** a palavra e o significado que serão ensinados, com simulação antes), Regras e aprendizados (palavras com mais acerto e mais erro; aprendizados individuais agregados, sem usuário; palavra individual de uma pessoa só aparece mascarada), Simular, Critérios e Classificador. Os campos de palavra aceitam até 100 caracteres, com contador e erro visível.
+
+**Critérios configuráveis** (`wesia_config`, tela Critérios; o padrão está em `services/wesia-config.js`):
+
+| Grupo | Campo | Padrão |
+|---|---|---|
+| confianca | alta / media / voz / regra_ruim / minimo_eventos_regra | 0,8 / 0,55 / −0,05 / 0,8 / 5 |
+| sinais | janela_minutos (desfazer = erro) / ignorado_horas | 10 / 24 |
+| promocao | automatica / minimo_usuarios / minimo_acertos / maximo_erros / precisao_minima / maxima_piora | sim / 3 / 5 / 1 / 0,9 / 0,02 |
+| quarentena | precisao_minima / minimo_eventos | 0,8 / 5 |
+| classificador | ligado / minimo_exemplos / discordancia / concordancia / bonus | sim / 20 / 0,8 / 0,7 / 0,03 |
+| padrao (gasto fora do padrão no chat) | vezes / acima (R$) / minimo_lancamentos | 3 / 100 / 5 |
+| habitos | fatura_renda | 0,3 |
+
+| Rota | O que faz |
+|---|---|
+| `GET /api/wesia/aprendizado` | Palavras, estabelecimentos e hábitos da pessoa |
+| `DELETE /api/wesia/palavras/:id`, `PATCH/DELETE /api/wesia/estabelecimentos/:id` | Esquecer palavra; trocar ou esquecer a categoria de um estabelecimento |
+| `PATCH /api/wesia/habitos/:id` `{ alertar }`, `DELETE /api/wesia/habitos/:id` | Ligar/desligar o aviso; esquecer (não volta a ser detectado) |
+| `POST /api/wesia/resetar` | Esquece tudo da pessoa (não mexe em lançamentos) |
+| `GET /api/admin/robo/autonomia/resumo?dias=30` | Totais, calibração e candidatos por estado |
+| `GET .../regras`, `GET .../aprendizados` | Palavras com mais acerto/erro; aprendizados agregados |
+| `GET .../candidatos?estado=` | Candidatos com critérios, simulação e auditoria |
+| `POST .../candidatos/:id/promover` `{ palavra, significado, forcar? }` | Promove (editando antes); simulação reprovada só com `forcar` |
+| `POST .../candidatos/:id/{quarentena,reativar,rejeitar,reverter,reavaliar}` | Muda o estado (com auditoria) |
+| `POST .../simular` `{ palavra, significado }` | Relatório da simulação, sem gravar |
+| `POST .../ciclo` | Roda o ciclo agora |
+| `GET/PATCH .../config` | Critérios (valida o grupo inteiro antes de gravar) |
+| `GET .../modelos`, `POST .../modelos/treinar`, `POST .../modelos/:versao/ativar` | Versões do classificador |
+
+Segurança: as tabelas por pessoa (`wesia_eventos`, `wesia_habitos`, `categorias_aprendidas`) têm RLS com política "só o dono" (`auth.uid()`) para qualquer acesso direto; as do admin ficam sem política (só a API). Logs nunca levam a frase nem valores (o log de "aprendi" guarda só palavra e significado).
+
+**Limitações conhecidas:** detectar nome de pessoa é heurístico (lista de nomes comuns + "pix pro Fulano"); na dúvida a frase é tratada como pessoal e fica fora do global, o que deixa a base de regressão menor. A calibração precisa de volume (30+ desfechos por faixa) e "ignorou" só conta 24 h depois. A simulação usa as categorias padrão (a categoria de cada pessoa pode ter outro nome). O ciclo automático roda a partir do chat (no Netlify não há tarefa agendada); o botão do /admin roda na hora. Hábitos precisam de 2-3 meses de lançamentos.
+
 ### Tema
 "Modo escuro" fica no menu e é salvo em `usuarios.preferencias.tema`: vale em qualquer aparelho em que a pessoa entrar.
 
@@ -211,10 +272,14 @@ src/                         API Express
   services/pix.js, boleto.js decodificação local de Pix (EMV + CRC16) e boleto (dígitos e fator de vencimento)
   services/leitura-texto.js  valor, data e estabelecimento do texto de uma foto
   services/previsao.js       previsão do mês, seguro por dia, metas, faturas e alertas (sem LLM)
-  routes/                    auth, contas, categorias, transacoes, recorrencias, chat, importar, previsao, logs, admin
+  services/wesia-*.js        autonomia da WESIA: eventos e sinais, confiança, candidatos/quarentena,
+                             simulação e frases douradas, classificador, hábitos, config, comandos, aprendizado por pessoa
+  routes/                    auth, contas, categorias, transacoes, recorrencias, chat, importar, previsao, wesia, logs,
+                             admin (adminRobo e adminAutonomia)
 app/                         Expo + NativeWind
   src/app/                   telas (Expo Router)
-  src/components/            Topo (menu), Chat, Resumo (cards), Graficos, Transacoes, Revisao, LeitorCamera, ui
+  src/components/            Topo (menu), Chat, Resumo (cards), Graficos, Transacoes, Revisao, LeitorCamera,
+                             TreinamentoIA e AutonomiaIA (/admin), CampoPalavra, ui
   src/lib/                   api, sessao, arquivos, ocr, compartilhado (versões web e .native)
   public/sw.js               service worker do "Compartilhar com o WESFIN" (PWA)
 supabase/                    schema e migrações

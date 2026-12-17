@@ -6,6 +6,7 @@ import { MINIMO_PROMOCAO, SIGNIFICADOS, candidatasAPromocao, limparCacheRobo } f
 import { STATUS_FILA } from '../services/aprendizado.js';
 import { DESCRICOES_PADRAO, TEXTOS_PADRAO } from '../services/robo-padrao.js';
 import * as v from '../validacao.js';
+import autonomia from './adminAutonomia.js';
 
 // Treinamento da WESIA pelo /admin: vocabulário (robo_palavras) e textos (robo_respostas).
 const router = Router();
@@ -28,7 +29,9 @@ async function consultaComTotal(c) {
 
 const significado = (valor) => v.umDe(valor, Object.keys(SIGNIFICADOS), 'Significado');
 // Guardada já sem acento e em minúsculas, do jeito que a WESIA compara.
-const palavra = (valor) => normalizar(v.texto(valor, 'a palavra', { max: 80 })).replace(/\s+/g, ' ');
+// Acima do limite dá erro claro (nada é cortado em silêncio).
+export const LIMITE_PALAVRA = 100;
+const palavra = (valor) => normalizar(v.texto(valor, 'a palavra', { max: LIMITE_PALAVRA })).replace(/\s+/g, ' ');
 
 async function alterou(req, acao, detalhes) {
   limparCacheRobo();
@@ -103,10 +106,18 @@ router.patch('/respostas/:chave', async (req, res) => {
 const POR_PAGINA = 30;
 const revisao = (req) => ({ revisado_por: req.admin.usuario, revisado_em: new Date().toISOString() });
 
-// Palavra passa a valer para todos. As cópias por usuário ficam redundantes e saem.
-async function tornarGlobal(dados) {
-  await consulta(db.from('robo_palavras').upsert({ ...dados, usuario_id: null }, { onConflict: 'significado,palavra,usuario_id', ignoreDuplicates: true }));
-  await consulta(db.from('robo_palavras').delete().eq('significado', dados.significado).eq('palavra', dados.palavra).not('usuario_id', 'is', null));
+// Palavra passa a valer para todos. As cópias por usuário ficam (reverter a promoção não
+// tira de quem ensinou), e o candidato registra a promoção manual na auditoria.
+async function tornarGlobal(dados, req) {
+  await consulta(db.from('robo_palavras').upsert({ ...dados, usuario_id: null, ativo: true }, { onConflict: 'significado,palavra,usuario_id' }));
+  await consulta(db.from('wesia_candidatos').upsert({ ...dados }, { onConflict: 'significado,palavra', ignoreDuplicates: true }));
+  const c = await consulta(db.from('wesia_candidatos').select('*').eq('significado', dados.significado).eq('palavra', dados.palavra).single());
+  if (c.estado !== 'promovido') {
+    const agora = new Date().toISOString();
+    await consulta(db.from('wesia_candidatos').update({ estado: 'promovido', promovido_em: agora, promovido_por: req.admin.usuario, motivo: null, atualizado_em: agora }).eq('id', c.id));
+    await consulta(db.from('wesia_auditoria').insert({ candidato_id: c.id, acao: 'promover', de: c.estado, para: 'promovido', por: req.admin.usuario, motivo: 'aprovado na fila/promoção manual' }));
+  }
+  limparCacheRobo();
 }
 
 // Totais por status e, das pendentes, por tipo de evento.
@@ -155,7 +166,7 @@ router.post('/fila/:id/aprovar', async (req, res) => {
   const id = v.id(req.params.id);
   const dados = { significado: significado(req.body?.significado), palavra: palavra(req.body?.palavra) };
   await itemPendente(id);
-  await tornarGlobal(dados);
+  await tornarGlobal(dados, req);
   const item = await consulta(
     db.from('robo_fila')
       .update({ status: 'aprovada', sugestao_significado: dados.significado, sugestao_palavra: dados.palavra, ...revisao(req) })
@@ -202,7 +213,7 @@ router.post('/promocoes', async (req, res) => {
   const dados = { significado: significado(req.body?.significado), palavra: palavra(req.body?.palavra) };
   const candidata = (await candidatas()).find((c) => c.significado === dados.significado && c.palavra === dados.palavra);
   if (!candidata) throw new HttpError(409, `Essa palavra não tem ${MINIMO_PROMOCAO}+ usuários ou já é global`);
-  await tornarGlobal(dados);
+  await tornarGlobal(dados, req);
   // Itens da fila que pediam a mesma palavra saem como promovidos.
   await consulta(
     db.from('robo_fila')
@@ -214,5 +225,7 @@ router.post('/promocoes', async (req, res) => {
   await alterou(req, 'promover_palavra', { ...dados, usuarios: candidata.usuarios });
   res.json({ ...dados, usuarios: candidata.usuarios });
 });
+
+router.use('/autonomia', autonomia);
 
 export default router;

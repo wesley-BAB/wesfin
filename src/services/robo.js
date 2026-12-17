@@ -57,15 +57,34 @@ export const SIGNIFICADOS = {
   ),
 };
 
+// Significados que se excluem: a mesma palavra não pode ser saída e entrada para a mesma pessoa.
+const GRUPOS = [['tipo_saida', 'tipo_entrada', 'tipo_investimento'], ['sim', 'nao'], ['ontem', 'anteontem', 'hoje']];
+const GRUPO = new Map(GRUPOS.flatMap((g, i) => g.map((s) => [s, i])));
+const conflitam = (a, b) => a !== b && GRUPO.has(a) && GRUPO.get(a) === GRUPO.get(b);
+
 // Vocabulário = globais + as do usuário (sem repetir). Linhas { significado, palavra }.
+// Conflito (a pessoa ensinou "pix" como entrada e a global diz saída): vale a dela.
 export function montarVocabulario(globais, doUsuario = []) {
   const vocab = {};
-  for (const { significado, palavra } of [...globais, ...doUsuario]) {
+  const dela = new Map();
+  for (const p of doUsuario) {
+    const n = normalizar(p.palavra);
+    dela.set(n, [...(dela.get(n) ?? []), p.significado]);
+  }
+  const vencida = ({ significado, palavra }) => (dela.get(normalizar(palavra)) ?? []).some((s) => conflitam(s, significado));
+  for (const { significado, palavra } of [...globais.filter((g) => !vencida(g)), ...doUsuario]) {
     const lista = (vocab[significado] ??= []);
     const n = normalizar(palavra);
     if (!lista.includes(n)) lista.push(n);
   }
   return vocab;
+}
+
+// De onde vem cada palavra na conversa desta pessoa ('significado|palavra' -> 'usuario' | 'global').
+export function escoposDoVocabulario(globais, doUsuario = []) {
+  const escopos = new Map(globais.map((p) => [`${p.significado}|${normalizar(p.palavra)}`, 'global']));
+  for (const p of doUsuario) escopos.set(`${p.significado}|${normalizar(p.palavra)}`, 'usuario');
+  return escopos;
 }
 
 async function carregarGlobal() {
@@ -95,11 +114,11 @@ export async function carregarRobo(usuarioId = null) {
   try {
     const { palavras, textos } = await carregarGlobal();
     const doUsuario = usuarioId ? await palavrasDoUsuario(usuarioId) : [];
-    return { vocab: montarVocabulario(palavras, doUsuario), textos };
+    return { vocab: montarVocabulario(palavras, doUsuario), textos, escopos: escoposDoVocabulario(palavras, doUsuario), globais: palavras };
   } catch (e) {
     // Tabelas ainda não criadas (migração 005): segue com o padrão.
     console.warn('[robo] usando conhecimento padrão:', e.message);
-    return { vocab: VOCABULARIO_PADRAO, textos: TEXTOS_PADRAO };
+    return { vocab: VOCABULARIO_PADRAO, textos: TEXTOS_PADRAO, escopos: new Map(), globais: [] };
   }
 }
 

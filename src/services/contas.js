@@ -1,7 +1,7 @@
 import { db, q } from '../db.js';
 
 // Cores seguem a ordem da paleta categórica (validada para daltonismo).
-const CATEGORIAS_PADRAO = [
+export const CATEGORIAS_PADRAO = [
   { nome: 'Alimentação', tipo: 'saida', cor: '#2a78d6' },
   { nome: 'Moradia', tipo: 'saida', cor: '#eb6834' },
   { nome: 'Transporte', tipo: 'saida', cor: '#1baf7a' },

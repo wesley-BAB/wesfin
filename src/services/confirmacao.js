@@ -1,14 +1,16 @@
-import { CONFIANCA_ALTA } from './parser.js';
 import { significa } from './robo.js';
+import { avaliarConfianca, decidirAcao } from './wesia-confianca.js';
 
 // Decisões do chat sobre perguntas Sim/Não (fase 2), separadas da rota para os testes.
 
-// Grava direto só com categoria definida, confiança alta e sem ambiguidade. Não pergunta
-// de novo se a pessoa já respondeu algo sobre esta frase (`confirmacao`) ou escolheu
-// a categoria num botão (`categoriaId`). Sem categoria, a pergunta é a de criar categoria.
-export function precisaConfirmar(lido, { confirmacao, categoriaId } = {}) {
-  if (!lido.categoria_id || confirmacao || categoriaId) return false;
-  return Boolean(lido.ambiguidade) || lido.confianca < CONFIANCA_ALTA;
+// Pergunta antes de gravar? Segue a política da fase 3 (`decisao` de decidirAcao): conflito
+// sempre pergunta; as outras confirmações precisam da categoria (sem ela, a pergunta é a de
+// criar a categoria, que já confirma). Não pergunta de novo se a pessoa já respondeu algo
+// sobre esta frase (`confirmacao`) ou escolheu a categoria num botão (`categoriaId`).
+export function precisaConfirmar(lido, { confirmacao, categoriaId, decisao } = {}) {
+  if (confirmacao || categoriaId) return false;
+  const d = decisao ?? decidirAcao(avaliarConfianca(lido));
+  return d.acao === 'conflito' || (d.acao === 'confirmar' && Boolean(lido.categoria_id));
 }
 
 // Resposta a uma pergunta da WESIA: botão (`resposta` booleano) ou digitada (sim/não do

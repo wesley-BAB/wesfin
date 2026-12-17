@@ -6,6 +6,8 @@ import { dataHora } from '../lib/formato';
 import { useCores } from '../lib/tema';
 import { Botao, BotaoMini, Campo, Cartao, Folha, Opcoes, Segmentado, Vazio } from './ui';
 import { IconeWesia } from './Wesia';
+import { AutonomiaIA } from './AutonomiaIA';
+import { CampoPalavra, palavraValida } from './CampoPalavra';
 
 // Treinamento da WESIA no /admin: o que cada palavra significa e os textos que ela responde.
 export function TreinamentoIA({ avisar }) {
@@ -47,17 +49,20 @@ export function TreinamentoIA({ avisar }) {
       </View>
 
       <Segmentado
-        className="w-full max-w-[560px]"
+        className="w-full max-w-[680px]"
         valor={aba}
         onChange={setAba}
         opcoes={[
-          { valor: 'palavras', rotulo: 'Vocabulário' },
-          { valor: 'respostas', rotulo: 'Respostas' },
-          { valor: 'fila', rotulo: `${largura < 600 ? 'Fila' : 'Fila de aprendizado'}${pendentes ? ` (${pendentes})` : ''}` },
+          { valor: 'palavras', rotulo: largura < 600 ? 'Palavras' : 'Vocabulário' },
+          { valor: 'respostas', rotulo: largura < 600 ? 'Textos' : 'Respostas' },
+          { valor: 'fila', rotulo: `${largura < 700 ? 'Fila' : 'Fila de aprendizado'}${pendentes ? ` (${pendentes})` : ''}` },
+          { valor: 'autonomia', rotulo: 'Autonomia' },
         ]}
       />
 
-      {aba === 'fila' ? (
+      {aba === 'autonomia' ? (
+        <AutonomiaIA avisar={avisar} />
+      ) : aba === 'fila' ? (
         <FilaAprendizado
           resumo={resumo}
           significados={dados?.significados}
@@ -124,17 +129,14 @@ function Vocabulario({ dados, recarregar, avisar }) {
         <Text className="text-base font-semibold text-tinta">Ensinar uma palavra</Text>
         <Opcoes rotulo="Significado" opcoes={significados} valor={novoSignificado} onChange={setNovoSignificado} />
         <View className="flex-row flex-wrap items-end gap-3">
-          <Campo
+          <CampoPalavra
             className="min-w-[220px] flex-1"
-            rotulo="Palavra ou expressão"
-            value={novaPalavra}
-            onChangeText={setNovaPalavra}
+            valor={novaPalavra}
+            aoMudar={setNovaPalavra}
             placeholder='Ex.: torrei, "a pagar"'
-            maxLength={80}
-            autoCapitalize="none"
-            onSubmitEditing={adicionar}
+            onSubmitEditing={() => palavraValida(novaPalavra) && adicionar()}
           />
-          <Botao titulo="Adicionar" icone="plus" onPress={adicionar} disabled={!novaPalavra.trim()} />
+          <Botao titulo="Adicionar" icone="plus" onPress={adicionar} disabled={!palavraValida(novaPalavra)} className="mb-5" />
         </View>
       </Cartao>
 
@@ -199,11 +201,11 @@ function FolhaPalavra({ palavra, significados, aoFechar, aoSalvar }) {
 
   return (
     <Folha visivel={Boolean(palavra)} aoFechar={aoFechar} titulo="Alterar palavra">
-      <Campo rotulo="Palavra ou expressão" value={texto} onChangeText={setTexto} maxLength={80} autoCapitalize="none" autoFocus />
+      <CampoPalavra valor={texto} aoMudar={setTexto} autoFocus />
       <Opcoes rotulo="Significado" opcoes={significados} valor={significado} onChange={setSignificado} />
       <View className="flex-row justify-end gap-2 pt-2">
         <Botao titulo="Cancelar" variante="fantasma" onPress={aoFechar} />
-        <Botao titulo="Salvar" onPress={() => aoSalvar({ palavra: texto, significado })} disabled={!texto.trim()} />
+        <Botao titulo="Salvar" onPress={() => aoSalvar({ palavra: texto, significado })} disabled={!palavraValida(texto)} />
       </View>
     </Folha>
   );
@@ -425,20 +427,11 @@ function FolhaAprovar({ item, opcoes, aoFechar, aoSalvar }) {
   return (
     <Folha visivel={Boolean(item)} aoFechar={aoFechar} titulo="Aprovar e ensinar">
       {item ? <Text className="text-sm text-tinta-2">Frase: “{item.frase_original}”</Text> : null}
-      <Campo
-        rotulo="Palavra ou expressão"
-        value={palavra}
-        onChangeText={setPalavra}
-        maxLength={80}
-        autoCapitalize="none"
-        autoFocus
-        placeholder="O trecho da frase que a WESIA deve aprender"
-      />
-      <Text className="-mt-2 text-right text-[11px] text-tinta-mudo">{palavra.length}/80</Text>
+      <CampoPalavra valor={palavra} aoMudar={setPalavra} autoFocus placeholder="O trecho da frase que a WESIA deve aprender" />
       <Opcoes rotulo="Significado" opcoes={opcoes} valor={significado} onChange={setSignificado} />
       <View className="flex-row justify-end gap-2 pt-2">
         <Botao titulo="Cancelar" variante="fantasma" onPress={aoFechar} />
-        <Botao titulo="Aprovar" icone="check" onPress={() => aoSalvar({ palavra, significado })} disabled={!palavra.trim() || !significado} />
+        <Botao titulo="Aprovar" icone="check" onPress={() => aoSalvar({ palavra, significado })} disabled={!palavraValida(palavra) || !significado} />
       </View>
     </Folha>
   );

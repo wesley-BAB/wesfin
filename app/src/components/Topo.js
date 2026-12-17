@@ -12,6 +12,7 @@ export const MENU = [
   { rota: '/painel', titulo: 'Registros', icone: 'mci:swap-vertical' },
   { rota: '/importar', titulo: 'Importar e ler', icone: 'upload' },
   { rota: '/previsao', titulo: 'Previsão e alertas', icone: 'compass' },
+  { rota: '/aprendizado', titulo: 'O que a WESIA aprendeu', icone: 'book-open' },
   { rota: '/graficos', titulo: 'Gráficos', icone: 'bar-chart-2' },
   { rota: '/fixas', titulo: 'Contas mensais', icone: 'repeat' },
   { rota: '/cartoes', titulo: 'Cartões', icone: 'credit-card' },

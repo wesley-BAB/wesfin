@@ -71,6 +71,7 @@ router.post('/confirmar', async (req, res) => {
     ocorrencia: Number.isInteger(i.ocorrencia) && i.ocorrencia > 0 && i.ocorrencia < 10_000 ? i.ocorrencia : 1,
     permitir_duplicado: i.permitir_duplicado === true,
     original: i.original ? lerOriginal(i.original) : null,
+    confianca: typeof i.confianca === 'number' && Number.isFinite(i.confianca) ? Math.max(0, Math.min(1, i.confianca)) : null,
   }));
   res.status(201).json(await confirmarItens(req, { importacaoId, cartao, itens }));
 });

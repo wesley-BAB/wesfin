@@ -265,7 +265,8 @@ export function Chat() {
       if (responderGuia(pendente, msg)) return;
       marcar(pendente.id, 'encerrada');
     }
-    await conversar({ mensagem: msg });
+    // `voz`: a WESIA mede a confiança do ditado separado do digitado.
+    await conversar(extra.voz ? { mensagem: msg, voz: true } : { mensagem: msg });
   }
 
   // Botões Sim / Não
@@ -327,7 +328,8 @@ export function Chat() {
 
   async function desfazer(id, transacaoId) {
     try {
-      await api(`/transacoes/${transacaoId}`, { metodo: 'DELETE' });
+      // ?desfazer=1: a WESIA conta como provável erro de leitura (não como arrumação).
+      await api(`/transacoes/${transacaoId}?desfazer=1`, { metodo: 'DELETE' });
       setMensagens((m) => m.map((x) => (x.id === id ? { ...x, desfeito: true } : x)));
       atualizarDados();
     } catch (e) {

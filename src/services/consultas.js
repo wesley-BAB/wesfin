@@ -12,6 +12,7 @@ import { VOCABULARIO_PADRAO } from './robo-padrao.js';
 export const NOMES_MES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const MESES = NOMES_MES.map((_, i) => `mes_${String(i + 1).padStart(2, '0')}`);
 const TIPOS = ['saida', 'entrada', 'investimento'];
+const LIGACAO = new Set(['de', 'do', 'da', 'dos', 'das', 'no', 'na', 'nos', 'nas', 'em', 'com', 'o', 'a', 'os', 'as', 'meu', 'minha', 'meus', 'minhas', 'todos', 'todas']);
 
 // `hoje` = { ano, mes } local. Devolve null se não for consulta; senão
 // { acao: 'relatorio' | 'listar', tipo, periodo: { ano, mes, meses, rotulo } }
@@ -28,6 +29,8 @@ export function interpretarConsulta(texto, vocab, hoje) {
   let anual = false;
   let anoAnterior = false;
   let relativo = null;
+  let palavraTipo = null;
+  let desconhecidas = 0;
 
   for (let i = 0; i < normais.length; i++) {
     const n = normais[i];
@@ -50,6 +53,7 @@ export function interpretarConsulta(texto, vocab, hoje) {
     // Letras soltas ("e", "s") não contam como tipo numa consulta.
     else if ((k = TIPOS.map((t) => casa(`tipo_${t}`, lista(`tipo_${t}`).filter((p) => p.length > 1))).find(Boolean))) {
       tipo ??= TIPOS.find((t) => casa(`tipo_${t}`, lista(`tipo_${t}`).filter((p) => p.length > 1)));
+      palavraTipo ??= normais.slice(i, i + k).join(' ');
     } else {
       // Mês ou comando escrito errado ("dezenbro", "relatoro"): aceita sem perguntar.
       const candidatas = (significado, para) => lista(significado).filter((p) => p.length >= 5).map((alvo) => ({ alvo, para, significado }));
@@ -60,11 +64,15 @@ export function interpretarConsulta(texto, vocab, hoje) {
       ]);
       if (typeof achado?.para === 'number') mes = achado.para;
       else if (achado) acao ??= achado.para;
+      else if (!LIGACAO.has(n)) desconhecidas += 1;
       k = 1;
     }
     i += k - 1;
   }
 
+  // "apliquei 2000 no tesouro direto": o "ano" é o valor de um lançamento (verbo de tipo e
+  // palavras que não são de consulta). "gastos de 2025" continua sendo consulta.
+  if (ano && !acao && !anoAnterior && desconhecidas && palavraTipo && !palavraTipo.endsWith('s')) return null;
   if (anoAnterior) ano ??= hoje.ano - 1;
   const temPeriodo = mes || anual || ano || relativo !== null;
   if (!acao && !(tipo && temPeriodo)) return null;

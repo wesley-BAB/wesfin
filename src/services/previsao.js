@@ -7,6 +7,8 @@ import { metasDaConta } from './metas.js';
 import { gerarLancamentos } from './recorrencias.js';
 import { lerValor, normalizar } from './parser.js';
 import { VOCABULARIO_PADRAO } from './robo-padrao.js';
+import { carregarConfig } from './wesia-config.js';
+import { alertaFaturaRenda, alertasDeHabitos, atualizarHabitos } from './wesia-habitos.js';
 
 // Previsão e alertas da WESIA: contas determinísticas e explicáveis, sem LLM e sem API.
 // Cada resultado traz os números usados, para a tela e o chat mostrarem o porquê.
@@ -153,8 +155,9 @@ export function foraDoPadrao(mesSaidas, historico) {
 }
 
 // Lista de alertas, cada um com o motivo e os números.
-export function montarAlertas({ fechamento, limites, faturas, categorias, fora, lembretes }) {
-  const alertas = [];
+// `extras`: alertas de hábitos e de fatura x renda (services/wesia-habitos.js).
+export function montarAlertas({ fechamento, limites, faturas, categorias, fora, lembretes, extras = [] }) {
+  const alertas = [...extras];
   for (const l of lembretes) {
     const quando = l.atrasado ? `venceu em ${dataBr(l.vencimento_local)}` : l.dias === 0 ? 'vence hoje' : l.dias === 1 ? 'vence amanhã' : `vence em ${l.dias} dias (${dataBr(l.vencimento_local)})`;
     alertas.push({
@@ -217,7 +220,8 @@ const local = (iso) => {
 };
 const diaIndice = (isoDia) => Math.round(Date.parse(`${isoDia}T00:00:00Z`) / 86_400_000);
 
-export async function previsaoDaConta(contaId, { diasLembrete = 3 } = {}) {
+// `usuarioId`: com ele entram os hábitos da pessoa (fase 7) nos alertas.
+export async function previsaoDaConta(contaId, { diasLembrete = 3, usuarioId = null } = {}) {
   const hoje = mesAtual();
   const hojeIso = `${hoje.ano}-${pad(hoje.mes)}-${pad(hoje.dia)}`;
   const { inicio, fim } = intervaloMesAtual();
@@ -279,7 +283,20 @@ export async function previsaoDaConta(contaId, { diasLembrete = 3 } = {}) {
     const v = local(l.vencimento);
     return { ...l, vencimento_local: v, dias: diaIndice(v) - diaHoje };
   });
-  const alertas = montarAlertas({ fechamento, limites, faturas, categorias, fora, lembretes: comDias });
+  // Renda média: entradas recebidas nos 90 dias antes deste mês, por mês.
+  const inicioRenda = diaIndice(competencia(hoje)) - DIAS_HISTORICO;
+  const rendaMedia = r2(antes.filter((t) => t.tipo === 'entrada' && t.status === 'pago' && diaIndice(t.data_local) >= inicioRenda).reduce((s, t) => s + Number(t.valor), 0) / 3);
+  const extras = [];
+  if (usuarioId) {
+    try {
+      const config = await carregarConfig();
+      const habitos = await atualizarHabitos(usuarioId, contaId);
+      extras.push(...alertasDeHabitos(habitos, hojeIso, mes), ...alertaFaturaRenda(faturas.filter((x) => x.atual > 0), rendaMedia, config.habitos.fatura_renda));
+    } catch (e) {
+      console.warn('[previsao] hábitos indisponíveis:', e.message);
+    }
+  }
+  const alertas = montarAlertas({ fechamento, limites, faturas, categorias, fora, lembretes: comDias, extras });
 
   return { hoje: hojeIso, mes: competencia(hoje), fechamento, limites, faturas, metas: metasAvaliadas, categorias, fora_do_padrao: fora, alertas };
 }

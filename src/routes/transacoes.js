@@ -9,6 +9,10 @@ import { faturaDe, garantirCartao } from '../services/cartoes.js';
 import { garantirMeta } from '../services/metas.js';
 import { SELECT_TRANSACAO, criarTransacao, garantirCategoria } from '../services/transacoes.js';
 import * as v from '../validacao.js';
+import { carregarConfig } from '../services/wesia-config.js';
+import { registrarEdicao, registrarExclusao } from '../services/wesia-eventos.js';
+import { verificarRegrasDoEvento } from '../services/wesia-candidatos.js';
+import { aprenderCategoria } from '../services/wesia-usuario.js';
 
 const router = Router();
 
@@ -146,6 +150,11 @@ router.patch('/:id', async (req, res) => {
       .map((k) => [k, { de: antes[k], para: depois[k] }]),
   );
   await registrarLog(req, 'transacao.editar', { entidade: 'transacao', entidadeId: id, detalhes: { descricao: depois.descricao, mudancas } });
+  // WESIA: edição de lançamento que ela leu é sinal (tipo/categoria errados...); trocar a
+  // categoria vira preferência só desta pessoa para o estabelecimento.
+  const evento = await registrarEdicao(id, mudancas, await carregarConfig());
+  if (evento) await verificarRegrasDoEvento(evento);
+  if (mudancas.categoria_id && depois.categoria_id) await aprenderCategoria(req.usuario.id, depois.descricao, depois.tipo, depois.categoria_id);
   res.json(depois);
 });
 
@@ -182,6 +191,10 @@ router.post('/:id/reabrir', async (req, res) => {
 router.delete('/:id', async (req, res) => {
   const id = v.id(req.params.id);
   const t = await buscar(req, id);
+  // WESIA: desfazer (botão do chat) ou apagar logo depois = provável erro de leitura.
+  // Antes do delete, que solta o vínculo do evento com o lançamento.
+  const evento = await registrarExclusao(id, { desfazer: req.query.desfazer === '1', config: await carregarConfig() });
+  if (evento) await verificarRegrasDoEvento(evento);
   // Parcela: apaga a compra inteira (todas as parcelas).
   if (t.compra_id) await q(db.from('transacoes').delete().eq('compra_id', t.compra_id).eq('conta_id', req.conta.id));
   else await q(db.from('transacoes').delete().eq('id', id).eq('conta_id', req.conta.id));

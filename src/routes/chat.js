@@ -2,18 +2,25 @@ import { Router } from 'express';
 import { buscarTodas, db, q } from '../db.js';
 import { intervaloMesAtual, mesAtual, pad, partesLocais } from '../datas.js';
 import { cartoesDaConta, resumoCartoes } from '../services/cartoes.js';
-import { NOMES_MES, interpretarConsulta } from '../services/consultas.js';
+import { NOMES_MES } from '../services/consultas.js';
 import { lembretesDaConta } from '../services/lembretes.js';
 import { metasDaConta } from '../services/metas.js';
-import { lerPergunta, previsaoDaConta, textoAlertas, textoFaturas, textoFechamento, textoMetas, textoPorDia, textoPossoGastar } from '../services/previsao.js';
+import { previsaoDaConta, textoAlertas, textoFaturas, textoFechamento, textoMetas, textoPorDia, textoPossoGastar } from '../services/previsao.js';
 import { responderConsulta } from '../services/relatorios.js';
 import { FONTE_NOME, cotacaoDe, cotacoes } from '../services/cotacoes.js';
-import { MOEDAS_WESIA, lerConversao, lerPedidoCotacao } from '../services/moedas.js';
-import { calcularConfianca, interpretarMensagem, normalizar, sugerirCorrecoes } from '../services/parser.js';
+import { MOEDAS_WESIA } from '../services/moedas.js';
+import { interpretarMensagem, normalizar, sugerirCorrecoes } from '../services/parser.js';
 import { eventoDaPergunta, lerResposta, precisaConfirmar } from '../services/confirmacao.js';
+import { carregarConfig } from '../services/wesia-config.js';
+import { chaveRegra, eventoPendente, montarEvento, registrarEvento, resolverEvento } from '../services/wesia-eventos.js';
+import { avaliarConfianca, decidirAcao, explicarDuvida } from '../services/wesia-confianca.js';
+import { cicloEmSegundoPlano, estatisticasDasRegras, estatisticasDoUsuario, registrarAprendizado, verificarRegrasDoEvento } from '../services/wesia-candidatos.js';
+import { classificarCategoria, classificarTipo } from '../services/wesia-classificador.js';
+import { detectarComando } from '../services/wesia-comandos.js';
+import { categoriaAprendida } from '../services/wesia-usuario.js';
 import { criarTransacao, garantirCategoria } from '../services/transacoes.js';
 import { registrarLog } from '../services/logs.js';
-import { aprenderPalavras, carregarRobo, preencher, significa } from '../services/robo.js';
+import { aprenderPalavras, carregarRobo, preencher } from '../services/robo.js';
 import { eventoDoErro, registrarDesfecho, registrarNaFila } from '../services/aprendizado.js';
 import { interpretarComLlm, llmLigado } from '../services/llm.js';
 import { gerarLancamentos } from '../services/recorrencias.js';
@@ -29,10 +36,72 @@ const router = Router();
 router.use(async (req, res, next) => {
   req.plano = await planoDoUsuario(req.usuario.id);
   req.uso = req.plano.plus ? null : await usoDaWesia(req.usuario.id);
+  // Fase 1 da autonomia: o que a WESIA leu e decidiu vira um evento (wesia_eventos) quando a
+  // resposta sai. Os passos do registro anotam em req.wesia; o corpo da resposta diz a ação.
+  req.wesia = { origem: req.body?.voz === true ? 'voz' : req.body?.guiado ? 'guiado' : 'chat' };
   const json = res.json.bind(res);
-  res.json = (corpo) => json(req.uso && corpo && typeof corpo === 'object' && !Array.isArray(corpo) ? { ...corpo, uso: req.uso } : corpo);
+  const enviar = (corpo) => json(req.uso && corpo && typeof corpo === 'object' && !Array.isArray(corpo) ? { ...corpo, uso: req.uso } : corpo);
+  // O evento é gravado antes de a resposta sair: o Sim/Não seguinte sempre encontra a
+  // pergunta, e nada fica para depois da resposta (que o Netlify pode congelar).
+  // anotarEvento nunca lança (erro só vai para o log).
+  res.json = (corpo) => {
+    req.wesia.corpo = corpo;
+    if (req.method !== 'POST' || req.path !== '/' || res.statusCode >= 400) return enviar(corpo);
+    anotarEvento(req).catch(() => {}).finally(() => enviar(corpo));
+    return res;
+  };
   next();
 });
+
+// Ação tomada, pelo que a WESIA respondeu.
+function acaoDaResposta(w) {
+  const c = w.corpo ?? {};
+  if (c.limite) return null;
+  if (c.transacao) return 'gravou';
+  if (w.comando) return 'consulta';
+  if (c.pergunta?.confirmar) return w.conflito ? 'conflito' : 'confirmar';
+  if (c.pergunta?.correcao) return 'sugeriu_correcao';
+  if (c.pergunta?.categoria || c.escolher || w.pediuDado) return 'pedir_dado';
+  if (c.guia) return c.guia.tipo || c.guia.valor ? 'pedir_dado' : 'nao_entendeu';
+  return null;
+}
+
+async function anotarEvento(req) {
+  const w = req.wesia;
+  const acao = acaoDaResposta(w);
+  if (!acao) return;
+  // Sim a uma pergunta: o lançamento gravado fica ligado ao evento da pergunta (já resolvido).
+  if (w.vinculo && acao === 'gravou') {
+    await db.from('wesia_eventos').update({ transacao_id: w.corpo.transacao.id }).eq('id', w.vinculo);
+    return;
+  }
+  if (w.vinculo && !w.corpo?.pergunta) return;
+  const categoria = w.lido?.categoria_id ? (w.categorias ?? []).find((c) => c.id === w.lido.categoria_id)?.nome : null;
+  await registrarEvento(montarEvento({
+    usuarioId: req.usuario.id,
+    contaId: req.conta.id,
+    origem: w.origem,
+    frase: w.frase ?? null,
+    lido: w.lido ?? null,
+    extra: { categoria, comando: w.comando ?? null, incompleto: w.incompleto ?? null },
+    avaliacao: w.avaliacao ?? null,
+    regras: w.regras ?? [],
+    classificador: w.classificacao ?? null,
+    acao,
+    transacaoId: w.corpo?.transacao?.id ?? null,
+  }));
+}
+
+// Sim/Não (ou categoria escolhida) a uma pergunta: fecha o evento da pergunta com a resposta.
+// Negar uma leitura que usou regra promovida pode colocar a regra em quarentena.
+async function resolverPergunta(req, frase, resposta, alteracoes = []) {
+  const pendente = await eventoPendente(req.usuario.id, frase);
+  if (!pendente) return;
+  const config = await carregarConfig();
+  await resolverEvento(pendente, resposta, { alteracoes, config });
+  req.wesia.vinculo = pendente.id;
+  if (resposta !== 'confirmou') await verificarRegrasDoEvento(pendente);
+}
 
 const semComandos = (req) => Boolean(req.uso) && req.uso.usados >= req.uso.limite;
 
@@ -154,7 +223,7 @@ async function respostaConversao({ valor, moeda }) {
 // Perguntas de previsão: as contas são as mesmas da tela Previsão (services/previsao.js).
 async function responderPrevisao(req, pergunta) {
   const { preferencias } = await q(db.from('usuarios').select('preferencias').eq('id', req.usuario.id).single());
-  const p = await previsaoDaConta(req.conta.id, { diasLembrete: preferencias?.lembrete_dias ?? 3 });
+  const p = await previsaoDaConta(req.conta.id, { diasLembrete: preferencias?.lembrete_dias ?? 3, usuarioId: req.usuario.id });
   if (pergunta.tipo === 'posso_gastar') return textoPossoGastar(pergunta.valor, p);
   if (pergunta.tipo === 'gasto_diario') return textoPorDia(p);
   if (pergunta.tipo === 'fatura_alta') return textoFaturas(p);
@@ -243,6 +312,8 @@ router.post('/', async (req, res) => {
     const original = v.texto(req.body.confirmando, 'a mensagem original', { max: 200 });
     const categoriaId = v.id(req.body.categoria_id, 'categoria');
     await garantirCategoria(req, categoriaId);
+    // A categoria sugerida não existia e a pessoa escolheu outra: correção.
+    await resolverPergunta(req, original, 'corrigiu', [{ campo: 'categoria_id', antes: null, depois: categoriaId }]);
     return registrar(req, res, robo, original, { semCorrecao: true, categoriaId });
   }
   const mensagem = v.texto(req.body?.mensagem, 'a mensagem', { max: 200 });
@@ -253,8 +324,11 @@ router.post('/', async (req, res) => {
   if (req.body?.confirmando) {
     const original = v.texto(req.body.confirmando, 'a mensagem original', { max: 200 });
     const resposta = lerResposta(vocab, req.body, mensagem);
-    // Cada Sim/Não vira dado rotulado na fila de aprendizado.
-    if (resposta !== null) await registrarDesfecho(original, eventoDaPergunta(req.body), resposta);
+    // Cada Sim/Não vira dado rotulado na fila de aprendizado e fecha o evento da pergunta.
+    if (resposta !== null) {
+      await registrarDesfecho(original, eventoDaPergunta(req.body), resposta);
+      await resolverPergunta(req, original, resposta ? 'confirmou' : 'negou');
+    }
     if (req.body.confirmar) {
       // "Entendi saída de R$ 400,00 em Mercado. Confirma?"
       if (resposta !== null && req.body.sugestao_id) return registrarSugestao(req, res, robo, v.id(req.body.sugestao_id, 'sugestão'), resposta);
@@ -272,23 +346,26 @@ router.post('/', async (req, res) => {
     }
   }
 
-  // Consultas: cada resposta gasta um comando no plano grátis.
+  // Consultas: cada resposta gasta um comando no plano grátis. A ordem (previsão antes de
+  // tudo: "posso gastar 200 hoje?" não pode virar um gasto de 200) está em detectarComando,
+  // a mesma função que a simulação de regressão usa. Cumprimento em volta também vale.
+  cicloEmSegundoPlano();
   const responder = async (gerar) => (await gastarComando(req, res)) && res.json({ resposta: await gerar() });
-  // Previsão e alertas ("posso gastar 200 hoje?" não pode virar um gasto de 200).
-  const pergunta = lerPergunta(mensagem, vocab);
-  if (pergunta) return responder(() => responderPrevisao(req, pergunta));
-  if (significa(vocab, 'ajuda', mensagem)) return res.json({ resposta: textos.ajuda });
-  if (significa(vocab, 'saldo', mensagem)) return responder(() => resumoDoMes(req.conta.id));
-  if (significa(vocab, 'fatura', mensagem)) return responder(() => resumoFaturas(req.conta.id, textos));
-  if (significa(vocab, 'metas', mensagem)) return responder(() => resumoMetas(req.conta.id, textos));
-  if (significa(vocab, 'cotacao', mensagem)) return responder(() => respostaCotacao());
-  const pedidoCotacao = lerPedidoCotacao(mensagem);
-  if (pedidoCotacao) return responder(() => respostaMoeda(pedidoCotacao));
-  const conversao = lerConversao(mensagem);
-  if (conversao) return responder(() => respostaConversao(conversao));
-  // "gerar relatório de dezembro", "relatório anual", "mostrar entradas de dezembro"
-  const consulta = interpretarConsulta(mensagem, vocab, mesAtual());
-  if (consulta) return responder(() => responderConsulta(req.conta.id, consulta, textos));
+  const pedido = detectarComando(mensagem, vocab, mesAtual());
+  if (pedido) {
+    req.wesia.frase = mensagem;
+    req.wesia.comando = pedido.comando;
+    const { comando, dados } = pedido;
+    if (comando === 'ajuda') return res.json({ resposta: textos.ajuda });
+    if (comando === 'saldo') return responder(() => resumoDoMes(req.conta.id));
+    if (comando === 'fatura') return responder(() => resumoFaturas(req.conta.id, textos));
+    if (comando === 'metas') return responder(() => resumoMetas(req.conta.id, textos));
+    if (comando === 'cotacao') return responder(() => respostaCotacao());
+    if (comando === 'moeda') return responder(() => respostaMoeda(dados));
+    if (comando === 'conversao') return responder(() => respostaConversao(dados));
+    if (comando === 'consulta') return responder(() => responderConsulta(req.conta.id, dados, textos));
+    return responder(() => responderPrevisao(req, dados));
+  }
   return registrar(req, res, robo, mensagem, {});
 });
 
@@ -303,8 +380,33 @@ async function extrasDaConta(req) {
   return { cartoes, metas };
 }
 
-async function registrar(req, res, { vocab, textos }, mensagem, { criarCategoria = false, semCorrecao = criarCategoria, confirmacao, aviso, escolherCategoria = false, categoriaId = null } = {}) {
+// Gasto muito acima do costume da categoria (fase 7): pede confirmação antes de gravar.
+async function foraDoPadrao(req, lido, config, categorias) {
+  const p = config.padrao;
+  if (lido.tipo !== 'saida' || !lido.categoria_id || lido.valor < p.acima) return null;
+  const desde = new Date(Date.now() - 90 * 86_400_000).toISOString();
+  const lista = await q(
+    db.from('transacoes').select('valor')
+      .eq('conta_id', req.conta.id).eq('tipo', 'saida').eq('categoria_id', lido.categoria_id)
+      .is('recorrencia_id', null).is('compra_id', null).gte('data', desde).limit(1000),
+  );
+  if (lista.length < p.minimo_lancamentos) return null;
+  const media = Math.round((lista.reduce((t, x) => t + Number(x.valor), 0) / lista.length) * 100) / 100;
+  if (lido.valor <= media * p.vezes || lido.valor < media + p.acima) return null;
+  return { media, categoria: categorias.find((c) => c.id === lido.categoria_id)?.nome ?? 'essa categoria' };
+}
+
+// Data do último "resetar aprendizados" (o classificador individual ignora o que veio antes).
+async function resetadaEm(req) {
+  const { preferencias } = await q(db.from('usuarios').select('preferencias').eq('id', req.usuario.id).single());
+  return preferencias?.wesia_resetada_em ?? null;
+}
+
+async function registrar(req, res, robo, mensagem, { criarCategoria = false, semCorrecao = criarCategoria, confirmacao, aviso, escolherCategoria = false, categoriaId = null } = {}) {
+  const { vocab, textos } = robo;
   const [categorias, extras] = await Promise.all([categoriasDoUsuario(req), extrasDaConta(req)]);
+  req.wesia.frase = mensagem;
+  req.wesia.categorias = categorias;
 
   // Palavra desconhecida parecida com uma conhecida: pergunta antes ("Você quis dizer...?").
   // `original` volta para o app, que a reenvia junto com o Sim/Não.
@@ -326,14 +428,23 @@ async function registrar(req, res, { vocab, textos }, mensagem, { criarCategoria
   }
 
   const lido = interpretarMensagem(mensagem, categorias, vocab, textos, extras);
+  // Palavras do vocabulário usadas, com a origem (global ou ensinada por esta pessoa).
+  req.wesia.regras = (lido.regras ?? []).map((r) => {
+    const chave = chaveRegra(r.significado, r.palavra);
+    return { chave, escopo: robo.escopos?.get(chave) ?? 'global' };
+  });
   if (lido.semCartao) return res.json({ resposta: textos.sem_cartao, confirmacao });
   if (lido.cartaoAmbiguo) {
+    req.wesia.lido = lido;
+    req.wesia.pediuDado = true;
     const nomes = extras.cartoes.map((c) => c.nome);
     const exemplo = `gastei ${String(lido.valor ?? 50).replace('.', ',')} ${lido.descricao ?? 'Mercado'} no ${nomes[0]}`;
     return res.json({ resposta: preencher(textos.cartao_qual, { exemplo, cartoes: nomes.join(', ') }), confirmacao });
   }
   if (lido.erro) {
     const { tipo, valor, descricao } = lido.parcial;
+    req.wesia.lido = { ...lido.parcial, confianca: lido.confianca };
+    req.wesia.incompleto = true;
     // Fallback por LLM (desligado por padrão): só sugere; o usuário confirma antes de gravar.
     const sugestao = llmLigado() ? await interpretarComLlm(mensagem, categorias) : null;
     await registrarNaFila({
@@ -349,28 +460,77 @@ async function registrar(req, res, { vocab, textos }, mensagem, { criarCategoria
     return res.json({ resposta: textos.guia_nao_entendi, guia, confirmacao });
   }
 
-  if (categoriaId) lido.categoria_id = categoriaId;
+  if (categoriaId) {
+    lido.categoria_id = categoriaId;
+    lido.sinais.categoriaOrigem = 'tag'; // escolhida pela pessoa no botão
+  }
+  // Fase 2: a categoria que esta pessoa já escolheu para o estabelecimento vence o nome
+  // encontrado na frase (regra global), mas não a #tag nem o botão.
+  if (lido.sinais.categoriaOrigem !== 'tag') {
+    const aprendida = await categoriaAprendida(req.usuario.id, lido.descricao, lido.tipo);
+    if (aprendida && categorias.some((c) => c.id === aprendida)) {
+      lido.categoria_id = aprendida;
+      lido.sinais.categoriaOrigem = 'aprendida';
+    }
+  }
   if (!lido.categoria_id) {
     lido.categoria_id = await categoriaPorHistorico(req, lido.descricao, lido.tipo);
-    if (lido.categoria_id) lido.confianca = calcularConfianca({ ...lido.sinais, categoriaOrigem: 'historico' });
+    if (lido.categoria_id) lido.sinais.categoriaOrigem = 'historico';
   }
+  const config = await carregarConfig();
+  // Fase 6: sem categoria, o classificador individual (só com as frases desta pessoa) sugere.
+  if (!lido.categoria_id) {
+    const sugerida = await classificarCategoria(req.usuario.id, mensagem, lido.tipo, { desde: await resetadaEm(req) });
+    if (sugerida && categorias.some((c) => c.id === sugerida.categoria_id && (c.tipo === lido.tipo || c.tipo === 'ambos'))) {
+      lido.categoria_id = sugerida.categoria_id;
+      lido.sinais.categoriaOrigem = 'classificador';
+    }
+  }
+
+  // Fase 3: confiança explicável (histórico das palavras, o que a pessoa ensinou, origem,
+  // classificador e padrão de gasto) e a política de ação.
+  // Palavra que a pessoa ensinou é medida pelo uso DELA (erros de outros com a versão
+  // global não derrubam a dela).
+  const minhas = req.wesia.regras.some((r) => r.escopo === 'usuario');
+  const [globais, doUsuario, classificacao, fora] = await Promise.all([
+    estatisticasDasRegras(),
+    minhas ? estatisticasDoUsuario(req.usuario.id) : new Map(),
+    classificarTipo(mensagem),
+    foraDoPadrao(req, lido, config, categorias),
+  ]);
+  const estatisticas = new Map(globais);
+  for (const r of req.wesia.regras.filter((x) => x.escopo === 'usuario')) {
+    if (doUsuario.has(r.chave)) estatisticas.set(r.chave, doUsuario.get(r.chave));
+    else estatisticas.delete(r.chave);
+  }
+  const avaliacao = avaliarConfianca(lido, { origem: req.wesia.origem, config, estatisticas, escopos: robo.escopos, classificacao, foraDoPadrao: fora });
+  lido.confianca = avaliacao.valor;
+  req.wesia.lido = lido;
+  req.wesia.avaliacao = avaliacao;
+  if (classificacao) req.wesia.classificacao = { ...classificacao, concorda: classificacao.tipo === lido.tipo };
+  const decisao = decidirAcao(avaliacao, config);
   // Depois do Não a criar a categoria ela não existia; se agora existe, a pergunta era
   // outra (app antigo respondendo uma confirmação): Não = cancelar.
   if (escolherCategoria && lido.categoria_id) return res.json({ resposta: textos.cancelado, confirmacao });
 
-  // Fase 2: confiança média ou frase ambígua confirma antes de gravar. Não pergunta de
-  // novo quando a pessoa já respondeu algo nesta frase (Sim, correção, categoria escolhida).
-  if (precisaConfirmar(lido, { confirmacao, categoriaId })) {
+  // Política: alta grava direto (com Desfazer); média confirma com um toque; baixa ou
+  // confirmação forçada explica a dúvida; conflito nunca grava. Não pergunta de novo quando
+  // a pessoa já respondeu algo nesta frase (Sim, correção, categoria escolhida). O conflito
+  // vem antes da pergunta de categoria; as outras confirmações precisam da categoria (sem
+  // ela, a pergunta é a de criar a categoria, que já confirma).
+  if (precisaConfirmar(lido, { confirmacao, categoriaId, decisao })) {
     const categoria = categorias.find((c) => c.id === lido.categoria_id);
+    const lancamento = descreverLancamento(lido, categoria?.nome ?? lido.categoriaSugerida, { categoriaNova: !categoria });
     await registrarNaFila({
       usuarioId: req.usuario.id, frase: mensagem, tipoEvento: 'ambiguidade',
-      parcial: { tipo: lido.tipo, valor: lido.valor, categoria: categoria?.nome, data: dataRelativa(lido.diasAtras), confianca: lido.confianca, motivo: lido.ambiguidade ?? 'confianca_media', origem: 'parser' },
+      parcial: { tipo: lido.tipo, valor: lido.valor, categoria: categoria?.nome, data: dataRelativa(lido.diasAtras), confianca: lido.confianca, motivo: lido.ambiguidade ?? decisao.motivo, origem: 'parser' },
     });
-    return res.json({
-      resposta: preencher(textos.confirmar_lancamento, { lancamento: descreverLancamento(lido, categoria?.nome) }),
-      pergunta: { confirmar: true },
-      original: mensagem,
-    });
+    req.wesia.conflito = decisao.acao === 'conflito';
+    let resposta;
+    if (decisao.motivo === 'fora_do_padrao' && fora) resposta = preencher(textos.fora_do_padrao, { categoria: fora.categoria, media: brl(fora.media), lancamento });
+    else if (decisao.acao === 'conflito' || decisao.motivo !== 'confianca_media') resposta = preencher(textos.duvida_conflito, { duvida: explicarDuvida(avaliacao), lancamento });
+    else resposta = preencher(textos.confirmar_lancamento, { lancamento });
+    return res.json({ resposta, pergunta: { confirmar: true }, original: mensagem });
   }
 
   // A categoria precisa existir: sem ela, pergunta antes de gravar.
@@ -410,7 +570,10 @@ async function registrarCorrigido(req, res, robo, original) {
   const aprendidas = await aprenderPalavras(sugestao.trocas, req.usuario.id);
   let aviso = null;
   if (aprendidas.length) {
-    await registrarLog(req, 'robo.aprender', { entidade: 'robo', detalhes: { palavras: aprendidas, frase: original } });
+    // Log sem a frase (dado pessoal): só as palavras e os significados.
+    await registrarLog(req, 'robo.aprender', { entidade: 'robo', detalhes: { palavras: aprendidas.map(({ significado, palavra }) => ({ significado, palavra })) } });
+    // Fase 4: cada palavra aprendida vira (ou reforça) um candidato a global.
+    await registrarAprendizado(aprendidas);
     aviso = preencher(robo.textos.aprendi, { palavras: aprendidas.map((p) => `"${p.palavra}"`).join(', ') });
   }
   return registrar(req, res, robo, sugestao.texto, { semCorrecao: true, confirmacao: 'sim', aviso });
@@ -505,6 +668,8 @@ async function registrarGuiado(req, res) {
   }
   const descricao = typeof g.descricao === 'string' && g.descricao.trim() ? v.texto(g.descricao, 'a descrição') : categoria.nome;
   const lido = { tipo, valor, descricao, categoria_id: categoria.id, recorrencia: 'unica', status: 'pago', diasAtras: 0 };
+  req.wesia.lido = lido;
+  req.wesia.categorias = [categoria];
   await gravar(req, res, lido, { categoriaCriada });
 }
 

@@ -76,9 +76,17 @@ function acharTipo(tokens, vocab) {
 }
 
 // Palavra de outro tipo no resto da frase ("paguei a entrada do carro"): ambígua.
+// Devolve { tipo, palavra } da primeira encontrada (para explicar a dúvida) ou null.
 function outroTipo(tokens, vocab, tipo) {
   const normais = tokens.map(normalizar);
-  return TIPOS.some((t) => t !== tipo && normais.some((_, i) => casar(normais, i, (vocab[`tipo_${t}`] ?? []).filter((p) => p.length > 1))));
+  for (const t of TIPOS.filter((x) => x !== tipo)) {
+    const lista = (vocab[`tipo_${t}`] ?? []).filter((p) => p.length > 1);
+    for (let i = 0; i < normais.length; i++) {
+      const n = casar(normais, i, lista);
+      if (n) return { tipo: t, palavra: normais.slice(i, i + n).join(' ') };
+    }
+  }
+  return null;
 }
 
 // Devolve { categoria, origem: 'tag' | 'nome' | 'padrao' | null, varias }.
@@ -106,8 +114,10 @@ function acharCategoria(palavras, descricao, tipo, categorias, tag) {
 export const CONFIANCA_ALTA = 0.8;
 // Acima disso o valor é possível, mas incomum para uma mensagem rápida: confirma.
 export const VALOR_PLAUSIVEL = { saida: 10_000, entrada: 50_000, investimento: 50_000 };
-const PESO_TIPO = { inicio: 0.35, meio: 0.3, cartao: 0.25 };
-const PESO_CATEGORIA = { tag: 0.25, nome: 0.25, historico: 0.2, padrao: 0.15 };
+export const PESO_TIPO = { inicio: 0.35, meio: 0.3, cartao: 0.25 };
+// aprendida = o próprio usuário já escolheu essa categoria para o estabelecimento;
+// classificador = sugestão estatística (fase 6), vale menos e costuma pedir confirmação.
+export const PESO_CATEGORIA = { tag: 0.25, nome: 0.25, aprendida: 0.25, historico: 0.2, padrao: 0.15, classificador: 0.12 };
 
 // `sinais`: { tipoOrigem, tipo, valor, categoriaOrigem, dataExplicita }
 export function calcularConfianca({ tipoOrigem, tipo, valor, categoriaOrigem, dataExplicita } = {}) {
@@ -191,15 +201,19 @@ export function interpretarMensagem(texto, categorias = [], vocab = VOCABULARIO_
   const tokens = tirarIgnoradas(limparFala(String(texto || '').trim().split(/\s+/).filter(Boolean)), vocab);
   if (!tokens.length) return { erro: 'Mensagem vazia', parcial: { tipo: null, valor: null, descricao: null } };
 
+  // Palavras do vocabulário usadas na leitura ({ significado, palavra }): medem o acerto de cada regra.
+  const regras = [];
   let tipo = null;
   let tipoOrigem = null;
   const achado = acharTipo(tokens, vocab);
   if (achado) {
     tipo = achado.tipo;
     tipoOrigem = achado.inicio === 0 ? 'inicio' : 'meio';
+    regras.push({ significado: `tipo_${tipo}`, palavra: tokens.slice(achado.inicio, achado.inicio + achado.tamanho).map(normalizar).join(' ') });
     tokens.splice(achado.inicio, achado.tamanho);
   }
-  const doisTipos = Boolean(tipo) && outroTipo(tokens, vocab, tipo);
+  const outro = tipo ? outroTipo(tokens, vocab, tipo) : null;
+  const doisTipos = Boolean(outro);
 
   const parcelas = tirarParcelas(tokens, vocab);
   // Cartão na frase sem tipo ("netflix 55 no nubank"): é gasto.
@@ -237,6 +251,7 @@ export function interpretarMensagem(texto, categorias = [], vocab = VOCABULARIO_
     const opcao = Object.keys(OPCOES).map((k) => [k, casar(normais, i, vocab[k])]).find(([, n]) => n);
     if (opcao) {
       OPCOES[opcao[0]]();
+      regras.push({ significado: opcao[0], palavra: normais.slice(i, i + opcao[1]).join(' ') });
       if (['ontem', 'anteontem', 'hoje'].includes(opcao[0])) dataExplicita = true;
       i += opcao[1] - 1;
     }
@@ -259,7 +274,7 @@ export function interpretarMensagem(texto, categorias = [], vocab = VOCABULARIO_
       valor: valor > 0 ? Math.round(valor * 100) / 100 : null,
       descricao: palavras.length ? maiuscula(palavras.join(' ').slice(0, 120)) : null,
     };
-    return { erro: textos.faltou.replace('{itens}', itens), parcial, confianca: calcularConfianca({ tipoOrigem, tipo, valor, dataExplicita }) };
+    return { erro: textos.faltou.replace('{itens}', itens), parcial, regras, confianca: calcularConfianca({ tipoOrigem, tipo, valor, dataExplicita }) };
   }
 
   let descricao = palavras.join(' ').slice(0, 120);
@@ -299,6 +314,8 @@ export function interpretarMensagem(texto, categorias = [], vocab = VOCABULARIO_
     confianca: calcularConfianca(sinais),
     ambiguidade,
     sinais,
+    regras,
+    conflito: outro,
   };
 }
 

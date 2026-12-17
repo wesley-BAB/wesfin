@@ -50,7 +50,7 @@ export function montarItemFila({ usuarioId = null, frase, tipoEvento, parcial = 
     p_tipo: tipoEvento,
     p_parcial: limparParcial(parcial),
     p_significado: significado,
-    p_palavra: palavra ? normalizar(palavra).slice(0, 80) : null,
+    p_palavra: palavra ? normalizar(palavra).slice(0, 100) : null,
   };
 }
 
