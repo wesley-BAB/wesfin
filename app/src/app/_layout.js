@@ -6,6 +6,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { HostCelebracao } from '../components/Celebracao';
 import { HostConfirmacao } from '../components/Confirmacao';
 import { AppProvider, useApp } from '../contexto/AppContexto';
+import { registrarServiceWorker } from '../lib/compartilhado';
 import { useCores } from '../lib/tema';
 
 // Web: página em português e sem tradução automática do navegador (no build isso já
@@ -14,6 +15,8 @@ if (typeof document !== 'undefined') {
   document.documentElement.lang = 'pt-BR';
   document.documentElement.setAttribute('translate', 'no');
 }
+// Web/PWA: service worker que recebe o "Compartilhar com o WESFIN" (no celular não faz nada).
+registrarServiceWorker();
 
 function Aviso() {
   const { aviso } = useApp();

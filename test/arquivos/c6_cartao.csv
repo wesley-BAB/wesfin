@@ -1,0 +1,4 @@
+Data de Compra;Nome no Cartão;Final do Cartão;Categoria;Descrição;Parcela;Valor (em US$);Cotação (em R$);Valor (em R$)
+02/11/2026;CLIENTE TESTE;1234;Supermercados;MERCADO CENTRAL;Única;0;0;245,10
+04/11/2026;CLIENTE TESTE;1234;Eletro;LOJA DE ELETRONICOS;2/10;0;0;1.199,00
+08/11/2026;CLIENTE TESTE;1234;Serviços;SPOTIFY;Única;10,90;5,50;59,95

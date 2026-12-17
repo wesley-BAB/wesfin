@@ -45,6 +45,12 @@ export const SIGNIFICADOS = {
   fatura: 'Comando: faturas dos cartões',
   metas: 'Comando: minhas metas',
   cotacao: 'Comando: cotação do dólar e do euro',
+  previsao: 'Pergunta: como vou fechar o mês',
+  gasto_diario: 'Pergunta: quanto posso gastar por dia',
+  posso_gastar: 'Pergunta: posso gastar (início da frase + valor)',
+  fatura_alta: 'Pergunta: minha fatura está alta',
+  meta_ritmo: 'Pergunta: vou bater minha meta',
+  alertas: 'Comando: alertas',
   ...Object.fromEntries(
     ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
       .map((nome, i) => [`mes_${String(i + 1).padStart(2, '0')}`, `Mês: ${nome}`]),
@@ -136,7 +142,7 @@ export function candidatasAPromocao(doUsuarios, globais = [], minimo = MINIMO_PR
 export function significa(vocab, significado, mensagem) {
   const lista = vocab[significado] ?? VOCABULARIO_PADRAO[significado] ?? [];
   const m = normalizar(mensagem);
-  return lista.includes(m) || lista.includes(m.replace(/[.!…]+$/u, ''));
+  return lista.includes(m) || lista.includes(m.replace(/[.!?…]+$/u, ''));
 }
 
 // Troca {campo} pelos valores.

@@ -10,6 +10,8 @@ import { Icone } from './ui';
 export const MENU = [
   { rota: '/', titulo: 'Início', icone: 'home' },
   { rota: '/painel', titulo: 'Registros', icone: 'mci:swap-vertical' },
+  { rota: '/importar', titulo: 'Importar e ler', icone: 'upload' },
+  { rota: '/previsao', titulo: 'Previsão e alertas', icone: 'compass' },
   { rota: '/graficos', titulo: 'Gráficos', icone: 'bar-chart-2' },
   { rota: '/fixas', titulo: 'Contas mensais', icone: 'repeat' },
   { rota: '/cartoes', titulo: 'Cartões', icone: 'credit-card' },

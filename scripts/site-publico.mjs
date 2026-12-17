@@ -44,6 +44,18 @@ writeFileSync(dist('site.webmanifest'), JSON.stringify({
   background_color: '#f6f6f3',
   theme_color: '#2e9d4f',
   icons: [{ src: '/apple-touch-icon.png', sizes: '1024x1024', type: 'image/png', purpose: 'any' }],
+  // "Compartilhar com o WESFIN" (PWA instalado no Android): app/public/sw.js recebe e abre /importar.
+  share_target: {
+    action: '/receber',
+    method: 'POST',
+    enctype: 'multipart/form-data',
+    params: {
+      title: 'title',
+      text: 'text',
+      url: 'url',
+      files: [{ name: 'arquivo', accept: ['image/*', 'application/pdf', 'text/csv', 'text/comma-separated-values', 'text/plain', 'application/x-ofx', '.csv', '.ofx', '.pdf'] }],
+    },
+  },
 }, null, 2));
 copyFileSync(raiz('site/404.html'), dist('404.html'));
 copyFileSync(raiz('site/og.png'), dist('og.png'));

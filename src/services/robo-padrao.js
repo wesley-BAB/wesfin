@@ -41,6 +41,13 @@ export const VOCABULARIO_PADRAO = {
   fatura: ['fatura', 'faturas', 'cartoes', 'meus cartoes', 'limite'],
   metas: ['metas', 'meta', 'objetivos'],
   cotacao: ['dolar', 'euro', 'cotacao', 'cotacoes', 'cambio', 'dolar hoje', 'euro hoje'],
+  // Previsão e alertas (migração 018). posso_gastar é o começo da frase, seguido do valor.
+  previsao: ['como vou fechar o mes', 'como vai fechar o mes', 'como fecho o mes', 'como termina o mes', 'previsao', 'previsao do mes', 'fechamento do mes', 'vou fechar no azul', 'vou fechar no vermelho'],
+  gasto_diario: ['quanto posso gastar por dia', 'quanto posso gastar hoje', 'quanto posso gastar', 'quanto da pra gastar por dia', 'quanto da para gastar por dia', 'gasto diario', 'limite diario', 'quanto posso gastar por dia ate o fim do mes'],
+  posso_gastar: ['posso gastar', 'da pra gastar', 'da para gastar', 'consigo gastar', 'posso comprar'],
+  fatura_alta: ['minha fatura esta alta', 'minha fatura ta alta', 'a fatura esta alta', 'a fatura ta alta', 'fatura esta alta', 'fatura alta', 'como esta minha fatura', 'como esta a fatura', 'minhas faturas estao altas'],
+  meta_ritmo: ['vou bater minha meta', 'vou bater a meta', 'vou bater minhas metas', 'vou bater as metas', 'vou atingir minha meta', 'vou conseguir bater a meta', 'quando bato minha meta', 'ritmo das metas', 'previsao das metas'],
+  alertas: ['alertas', 'alerta', 'avisos', 'tem algum alerta', 'algum alerta', 'meus alertas'],
   // Pronomes e palavras a mais, tirados da frase antes de interpretar.
   ignorar: [
     'eu', 'me', 'mim', 'meu', 'minha', 'meus', 'minhas', 'voce', 'vc', 'ele', 'ela', 'eles', 'elas', 'a gente',

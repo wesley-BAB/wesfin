@@ -14,6 +14,8 @@ App financeiro simples, web e celular: entradas, saídas e investimentos, contas
 |---|---|
 | Início | Faixa verde animada com saudação e saldo livre do mês (conta até o valor; olhinho esconde os valores, preferência gravada no banco), resumo do mês, atalhos (Registrar, Registros, Cartões, Metas, Câmbio, Mensais, Gráficos), o que vence em breve, câmbio do dia e progresso das metas. Os efeitos ficam em `components/Animacoes.js` e respeitam o "reduzir movimento" do aparelho |
 | Financeiro | Saldo do período, entradas, saídas, a pagar, contas vencidas e lançamentos (dia / semana / mês) |
+| Importar e ler | Extrato/fatura em CSV, OFX ou PDF; Pix copia e cola e linha digitável de boleto (colando ou pela câmera); foto de comprovante (OCR no aparelho). Tudo passa por uma revisão antes de salvar. Ver "Captura rápida" abaixo |
+| Previsão e alertas | Como o mês deve fechar, quanto dá para gastar por dia, limite dos cartões, fatura alta, ritmo das metas, categorias contra o mês passado e alertas, sempre com os números usados |
 | Gráficos | Entradas x saídas por dia/hora, gastos por categoria e maiores gastos |
 | Contas mensais | Lançamentos fixos que geram um "a pagar" por mês (ou entram na fatura, se forem no cartão) |
 | Cartões | Limite, fatura atual e faturas em aberto; abrir a fatura mostra as compras e o botão "Paguei a fatura" |
@@ -101,6 +103,61 @@ Saida Aluguel 1500 mensal a pagar    conta mensal, a pagar
 saldo                                resumo do mês
 ```
 
+### Captura rápida e previsão (migrações 017 e 018)
+
+Alimentar o WESFIN com o mínimo de digitação, **sem Open Finance, sem WhatsApp/Telegram e sem serviço pago**. Regra central: nada lido automaticamente vira lançamento sem passar pela **revisão** (tela única para todas as fontes, `components/Revisao.js`): tipo, valor, data, descrição, categoria sugerida, conta/cartão e confiança de cada item; marcar (aprovar), desmarcar (ignorar), editar ou excluir, um a um ou em lote; resumo antes de salvar (quantos serão criados, repetidos de fora, total de entradas e saídas). Itens repetidos, créditos no cartão e itens de confiança baixa (< 0,6) **nunca vêm marcados**; repetido só é salvo se a pessoa marcar um por um e confirmar.
+
+**Importar extrato ou fatura** (Importar e ler → Extrato ou fatura). Escolha onde aconteceram (conta ou um cartão) e o arquivo (até 4 MB, 2.000 lançamentos):
+- **CSV:** vírgula, ponto e vírgula ou tab; valores `1.234,56` ou `1,234.56` (também `(50,00)`, `50,00-`, `50,00 D`); datas `dd/mm/aaaa`, `dd/mm/aa`, `aaaa-mm-dd`; com ou sem cabeçalho (sem cabeçalho, as colunas são deduzidas pelo conteúdo, com aviso); linhas de título antes da tabela são puladas; UTF-8 ou Windows-1252. Perfis prontos: Nubank (fatura e conta), Inter (extrato e fatura) e C6 (extrato e fatura), reconhecidos pelos cabeçalhos; os demais bancos pelo mapeamento genérico (data, descrição/histórico, valor, entrada/saída separadas, coluna D/C, identificador, parcela; saldo e dólar são ignorados).
+- **OFX:** 1.x (SGML) e 2.x (XML), extrato e cartão (`CCSTMTRS`); data, valor, tipo, descrição (NAME/MEMO) e `FITID`.
+- **PDF:** texto extraído com o [unpdf](https://github.com/unjs/unpdf) (pdf.js, gratuito, no servidor); vira item a linha com data + descrição + valor com centavos ("05/11/2026 PADARIA -32,50", "05 NOV MERCADO R$ 120,00"); saldo, totais, limite e vencimento ficam de fora. PDF escaneado, protegido por senha ou sem nenhuma linha reconhecível dá **erro claro e nada é importado**.
+- Excel (`.xlsx`) não é lido: a mensagem pede para salvar como CSV.
+- **Categoria sugerida**, nesta ordem: o que a pessoa já corrigiu para aquele estabelecimento (`categorias_aprendidas`, **só dela**) → a categoria que ela mais usou com a mesma descrição → nome de uma categoria dela na descrição (a regra da WESIA) → palavras comuns (uber → Transporte, ifood → Alimentação, netflix → Assinaturas/Lazer…, só se ela tiver a categoria). Corrigir a categoria na revisão grava a preferência para as próximas importações.
+- **Duplicidade:** cada lançamento importado guarda `transacoes.digital` = hash de conta + cartão + data + valor + tipo + descrição normalizada + id do banco + nº da ocorrência no arquivo (duas linhas iguais no mesmo dia não se confundem). É calculada no servidor com o que foi **lido** (editar a descrição na revisão não engana a próxima importação). Reimportar avisa "Já importado antes"; lançamento parecido feito à mão (mesmo dia, valor e tipo) avisa "Parece repetido". A digital usa a conta (e não o usuário) porque a conta é compartilhada: o mesmo extrato importado por outro membro também é repetido.
+- No cartão, a compra cai na fatura certa (como no chat); pagamento e estorno da fatura aparecem bloqueados (o WESFIN só registra gastos no cartão).
+- **O arquivo não é guardado.** `importacoes` fica só com origem, formato, banco reconhecido, quantos itens, quantos salvos/repetidos, data e, se falhou, a mensagem mostrada. Os logs da importação têm só quantidades.
+
+**Pix e boleto** (Importar e ler → Pix ou boleto). Cole o Pix copia e cola ou a linha digitável/código de barras. Tudo é decodificado no servidor, sem API:
+- Pix (BR Code/EMV): confere o CRC16 (código cortado ou alterado é recusado) e mostra valor, recebedor, cidade, chave (com o tipo), identificador (txid) e descrição. Vira uma saída paga hoje; se ainda não pagou, mude para "A pagar". Sem valor (Pix aberto), o item fica desmarcado até informar o valor.
+- Boleto bancário (47 números / 44 do código de barras): confere os 3 dígitos dos blocos (módulo 10) e o geral (módulo 11); banco, valor e vencimento pelo **fator de vencimento**, inclusive depois da virada de 22/02/2025 (fator voltou a 1000; vale a data na janela de −3000 a +5500 dias de hoje). Conta de consumo/tributo (48 números, começa com 8): módulo 10 ou 11 conforme o 3º dígito, valor e tipo (energia, água, telefone, prefeitura…); esse código não traz vencimento, então a data é conferida na revisão. Boleto entra como **conta a pagar** no vencimento.
+- O WESFIN **não paga nada, não abre o banco e não faz transferência**: só interpreta e registra. Colar o mesmo Pix (mesmo txid) ou boleto de novo é avisado como repetido.
+- **Câmera:** no site, no Chrome do Android (e ChromeOS/macOS), "Usar a câmera" lê o QR Code do Pix e o código de barras do boleto com o leitor nativo do navegador (`BarcodeDetector`, sem biblioteca); a imagem não é gravada. Onde não há suporte (Safari/iPhone, Firefox, app nativo), o botão some e fica o campo de colar.
+
+**Foto de comprovante (OCR)** (Importar e ler → Foto de comprovante). O texto é lido **no próprio aparelho** com o [tesseract.js](https://github.com/naptha/tesseract.js) (Apache-2.0) e o português `best_int`, servidos pelo próprio site em `/ocr` (copiados de `node_modules` por `app/scripts/copiar-ocr.mjs` no `npm run build`/`npm run app`; não ficam no git). Só o texto vai para a API (`POST /api/importar/texto`), que tira valor (linhas "valor a pagar", "total", "valor pago"...; troco, desconto e tributos ficam de fora), data (a primeira que não está no futuro), estabelecimento (depois de "Para/Favorecido" ou o nome no topo do cupom) e forma de pagamento (Pix, crédito, débito, vale, dinheiro). A revisão mostra o texto reconhecido e os outros valores encontrados. Foto nunca passa de confiança 0,8; sem valor, o item fica desmarcado. A foto e o texto não são guardados. O leitor (~5 MB) só é baixado na primeira vez que alguém usa.
+
+**Compartilhar para o WESFIN.** No site instalado como app (PWA: no Chrome do Android, menu → "Instalar app"/"Adicionar à tela inicial"), o WESFIN aparece no menu **Compartilhar** do celular para imagem, PDF, CSV, OFX e texto (`share_target` no `site.webmanifest`). O service worker (`app/public/sw.js`) guarda o que chegou num cache temporário e abre Importar; a tela lê, **apaga o cache** e mostra a revisão (imagem → OCR; arquivo → importação; texto → procura Pix/boleto ou valor/data).
+
+**Previsão e alertas** (tela Previsão e alertas e `GET /api/previsao`), contas determinísticas, sem LLM e sem API externa:
+- **Fechamento do mês** = entradas previstas (recebidas + a receber) − saídas lançadas (pagas + a pagar, contas mensais e compras no cartão no dia da compra, como no resumo) − investimentos − gasto do dia a dia previsto. O previsto é a média diária das saídas variáveis (sem contas mensais nem parcelas) dos últimos 90 dias × dias que faltam; com menos de 14 dias de histórico não há média, e a tela diz isso.
+- **Seguro por dia** = (entradas previstas − saídas lançadas − investimentos) ÷ dias que faltam, contando hoje.
+- **Cartões:** % do limite comprometido (faturas em aberto); **fatura alta** quando a atual passa 25% e pelo menos R$ 50 da média das 3 anteriores.
+- **Metas:** quanto guardar por mês até o prazo, ritmo dos últimos 3 meses e data estimada nesse ritmo.
+- **Categorias:** do dia 1 até hoje contra o mesmo período do mês anterior; aumento relevante = +30% e pelo menos R$ 50.
+- **Alertas** (cada um com o motivo e os números): conta/fatura vencendo ou atrasada (mesmos dias do lembrete), previsão de fechar no vermelho, fatura alta, limite ≥ 80%, gasto fora do padrão (mais de 3× e R$ 100 acima da média da categoria, com pelo menos 5 lançamentos nela nos 90 dias) e aumento de categoria.
+- **No chat** (vocabulário editável no /admin, significados da migração 018): "posso gastar 200 hoje?" (`posso_gastar`: começo da frase + valor), "quanto posso gastar por dia?" (`gasto_diario`), "como vou fechar o mês?" (`previsao`), "minha fatura está alta?" (`fatura_alta`), "vou bater minha meta?" (`meta_ritmo`) e "alertas". Essas perguntas são reconhecidas antes do registro: "posso gastar 200 hoje" não vira um gasto de 200. Cada resposta gasta um comando no plano grátis, como as outras consultas.
+
+| Rota | O que faz |
+|---|---|
+| `POST /api/importar/arquivo` `{ nome, conteudo (base64), cartao_id? }` | Lê CSV/OFX/PDF e devolve os itens de revisão (não grava lançamentos) |
+| `POST /api/importar/codigo` `{ codigo }` | Lê Pix copia e cola ou boleto |
+| `POST /api/importar/texto` `{ texto, fonte: 'ocr' \| 'texto' }` | Texto de foto ou compartilhado |
+| `POST /api/importar/conferir` `{ importacao_id, fonte, cartao_id?, itens }` | Refaz sugestão e duplicidade ao trocar conta ⇄ cartão |
+| `POST /api/importar/confirmar` `{ importacao_id, cartao_id?, itens }` | Grava só os itens aprovados (duplicidade recalculada no servidor) |
+| `GET /api/importar/historico` | Últimas 20 importações (só metadados) |
+| `GET /api/previsao` | Fechamento, seguro por dia, cartões, metas, categorias e alertas |
+
+**Limitações por plataforma**
+
+| | Site/PWA (Android) | Site no iPhone (Safari) | App Expo (Android/iOS) |
+|---|---|---|---|
+| Importar CSV/OFX/PDF | Sim | Sim | Sim (seletor de arquivos; a cópia temporária é apagada depois de ler) |
+| Colar Pix/boleto | Sim | Sim | Sim |
+| Câmera (QR/código de barras) | Sim, no Chrome | Não (Safari não tem `BarcodeDetector`): cole o código | Não: precisaria do `expo-camera` |
+| Foto (OCR) | Sim | Sim | Não: precisaria de OCR nativo (ex.: ML Kit) |
+| Compartilhar para o WESFIN | Sim, com o site instalado | Não (o iOS não tem Web Share Target): use Importar | Não: exige código nativo |
+
+O que falta no app nativo exige **development build** (EAS), não roda no Expo Go: câmera com `npx expo install expo-camera` (plugin com a permissão de câmera) e `CameraView` com `barcodeScannerSettings: { barcodeTypes: ['qr', 'itf14'] }`; compartilhar com intent filter `SEND`/`SEND_MULTIPLE` no Android e Share Extension no iOS (ex.: `expo-share-intent`); OCR com um módulo de ML Kit. Enquanto isso, as versões `.native.js` (`LeitorCamera`, `ocr`, `compartilhado`) escondem os botões e o app mostra o caminho pelo site.
+
 ### Tema
 "Modo escuro" fica no menu e é salvo em `usuarios.preferencias.tema`: vale em qualquer aparelho em que a pessoa entrar.
 
@@ -149,12 +206,19 @@ src/                         API Express
   services/confirmacao.js    quando confirmar antes de gravar; leitura do Sim/Não
   services/llm.js            fallback por LLM (desligado por padrão; só sugere)
   services/moedas.js         moedas que a WESIA cota no chat
-  routes/                    auth, contas, categorias, transacoes, recorrencias, chat, logs, admin
+  services/extrato*.js       leitura de CSV, OFX e PDF (valores, datas, chave do estabelecimento, digital)
+  services/importacao.js     revisão: sugestão de categoria, confiança, duplicidade e gravação em lote
+  services/pix.js, boleto.js decodificação local de Pix (EMV + CRC16) e boleto (dígitos e fator de vencimento)
+  services/leitura-texto.js  valor, data e estabelecimento do texto de uma foto
+  services/previsao.js       previsão do mês, seguro por dia, metas, faturas e alertas (sem LLM)
+  routes/                    auth, contas, categorias, transacoes, recorrencias, chat, importar, previsao, logs, admin
 app/                         Expo + NativeWind
   src/app/                   telas (Expo Router)
-  src/components/            Topo (menu), Chat, Resumo (cards), Graficos, Transacoes, ui
-  src/lib/                   api, sessao (web/nativo), formato
+  src/components/            Topo (menu), Chat, Resumo (cards), Graficos, Transacoes, Revisao, LeitorCamera, ui
+  src/lib/                   api, sessao, arquivos, ocr, compartilhado (versões web e .native)
+  public/sw.js               service worker do "Compartilhar com o WESFIN" (PWA)
 supabase/                    schema e migrações
+test/arquivos/               extratos e faturas fictícios dos testes
 ```
 
 ## Página pública e SEO

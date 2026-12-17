@@ -1,0 +1,8 @@
+Extrato Conta Corrente
+Conta ;12345678
+Período ;01/11/2026 a 30/11/2026
+
+Data Lançamento;Histórico;Descrição;Valor;Saldo
+01/11/2026;Pix recebido;"Cp :12345678-JOÃO FICTÍCIO";1.500,00;1.500,00
+03/11/2026;Compra no débito;"No estabelecimento AÇOUGUE BOI GORDO";-89,90;1.410,10
+05/11/2026;Pagamento efetuado;Pagamento fatura cartão;-700,00;710,10

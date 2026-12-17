@@ -5,6 +5,7 @@ import { cartoesDaConta, resumoCartoes } from '../services/cartoes.js';
 import { NOMES_MES, interpretarConsulta } from '../services/consultas.js';
 import { lembretesDaConta } from '../services/lembretes.js';
 import { metasDaConta } from '../services/metas.js';
+import { lerPergunta, previsaoDaConta, textoAlertas, textoFaturas, textoFechamento, textoMetas, textoPorDia, textoPossoGastar } from '../services/previsao.js';
 import { responderConsulta } from '../services/relatorios.js';
 import { FONTE_NOME, cotacaoDe, cotacoes } from '../services/cotacoes.js';
 import { MOEDAS_WESIA, lerConversao, lerPedidoCotacao } from '../services/moedas.js';
@@ -150,6 +151,18 @@ async function respostaConversao({ valor, moeda }) {
   return `${MOEDAS_WESIA[moeda].simbolo} ${qtd} = ${reais(valor * c.compra)}\nCotação comercial: ${reais(c.compra)} (${pct(c.variacao)} hoje). Para comprar a moeda: ${reais(valor * c.venda)}.\n${rodapeFonte(c)}`;
 }
 
+// Perguntas de previsão: as contas são as mesmas da tela Previsão (services/previsao.js).
+async function responderPrevisao(req, pergunta) {
+  const { preferencias } = await q(db.from('usuarios').select('preferencias').eq('id', req.usuario.id).single());
+  const p = await previsaoDaConta(req.conta.id, { diasLembrete: preferencias?.lembrete_dias ?? 3 });
+  if (pergunta.tipo === 'posso_gastar') return textoPossoGastar(pergunta.valor, p);
+  if (pergunta.tipo === 'gasto_diario') return textoPorDia(p);
+  if (pergunta.tipo === 'fatura_alta') return textoFaturas(p);
+  if (pergunta.tipo === 'meta_ritmo') return textoMetas(p);
+  if (pergunta.tipo === 'alertas') return textoAlertas(p);
+  return textoFechamento(p);
+}
+
 // Se o parser não achou categoria, reaproveita a de um lançamento anterior do
 // mesmo usuário com a mesma descrição.
 async function categoriaPorHistorico(req, descricao, tipo) {
@@ -261,6 +274,9 @@ router.post('/', async (req, res) => {
 
   // Consultas: cada resposta gasta um comando no plano grátis.
   const responder = async (gerar) => (await gastarComando(req, res)) && res.json({ resposta: await gerar() });
+  // Previsão e alertas ("posso gastar 200 hoje?" não pode virar um gasto de 200).
+  const pergunta = lerPergunta(mensagem, vocab);
+  if (pergunta) return responder(() => responderPrevisao(req, pergunta));
   if (significa(vocab, 'ajuda', mensagem)) return res.json({ resposta: textos.ajuda });
   if (significa(vocab, 'saldo', mensagem)) return responder(() => resumoDoMes(req.conta.id));
   if (significa(vocab, 'fatura', mensagem)) return responder(() => resumoFaturas(req.conta.id, textos));

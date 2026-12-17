@@ -8,8 +8,8 @@
 const MP = 'https://*.mercadopago.com https://*.mercadolibre.com https://*.mercadolivre.com https://*.mlstatic.com';
 const CSP_SITE = [
   "default-src 'self'",
-  `script-src 'self' https://accounts.google.com/gsi/client https://sdk.mercadopago.com ${MP}`,
-  `style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style ${MP}`,
+  // 'wasm-unsafe-eval': só compila WebAssembly (o leitor de fotos, servido pelo próprio site em /ocr).
+  `script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com/gsi/client https://sdk.mercadopago.com ${MP}`,  `style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style ${MP}`,
   `img-src 'self' data: blob: https://*.googleusercontent.com ${MP}`,
   `font-src 'self' data: ${MP}`,
   `connect-src 'self' https://accounts.google.com/gsi/ ${MP}`,
@@ -26,8 +26,8 @@ const COMUNS = {
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
   // O login do Google confere a origem pelo Referer: não usar no-referrer/same-origin.
   'Referrer-Policy': 'strict-origin-when-cross-origin',
-  // Microfone só para o ditado da WESIA; o resto desligado.
-  'Permissions-Policy': 'microphone=(self), camera=(), geolocation=(), payment=(), usb=()',
+  // Microfone para o ditado da WESIA e câmera para ler QR Code de Pix/boleto; o resto desligado.
+  'Permissions-Policy': 'microphone=(self), camera=(self), geolocation=(), payment=(), usb=()',
 };
 
 export const CABECALHOS_SITE = {

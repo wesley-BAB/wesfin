@@ -640,3 +640,87 @@ alter table public.cotacoes alter column compra type numeric(18, 8);
 alter table public.cotacoes alter column venda type numeric(18, 8);
 alter table public.cotacoes alter column maxima type numeric(18, 8);
 alter table public.cotacoes alter column minima type numeric(18, 8);
+
+-- WESFIN - migração 017: captura rápida (importar extrato/fatura, Pix, boleto e foto).
+--   * importacoes: só os metadados de cada leitura (origem, formato, banco reconhecido,
+--     quantos itens, quantos salvos/repetidos e se falhou). O arquivo, a foto e o texto
+--     lido NÃO são guardados.
+--   * categorias_aprendidas: quando a pessoa corrige a categoria sugerida na revisão, a
+--     escolha vale para aquele estabelecimento só para ela (usuario_id).
+--   * transacoes.digital: impressão digital de duplicidade (conta, cartão, data, valor,
+--     tipo, descrição normalizada e id do banco). Reimportar o mesmo arquivo é avisado.
+--     Sem unique: um repetido aceito de propósito na revisão grava sem digital.
+--   * transacoes.id_externo (FITID do OFX, identificador do CSV) e importacao_id.
+--   * transacoes.origem ganha 'importacao', 'pix', 'boleto' e 'ocr'.
+-- Segurança: RLS ligado e sem políticas (como as demais tabelas): só a API, com a chave
+-- de serviço, lê e grava; ela filtra por conta e por usuário.
+-- Rode no SQL Editor do Supabase (ou npm run migrar). Pode rodar mais de uma vez.
+
+create table if not exists public.importacoes (
+  id            uuid primary key default gen_random_uuid(),
+  conta_id      uuid not null references public.contas(id) on delete cascade,
+  usuario_id    uuid references public.usuarios(id) on delete set null,
+  origem        text not null check (origem in ('arquivo', 'pix', 'boleto', 'ocr', 'texto')),
+  formato       text check (formato in ('csv', 'ofx', 'pdf')),
+  perfil        text,                       -- layout reconhecido (nubank_cartao, ofx_conta...)
+  itens_lidos   integer not null default 0,
+  criados       integer,
+  duplicados    integer,
+  status        text not null default 'analisada' check (status in ('analisada', 'concluida', 'falhou')),
+  erro          text,                       -- a mensagem mostrada (nunca o conteúdo do arquivo)
+  criado_em     timestamptz not null default now(),
+  concluida_em  timestamptz
+);
+create index if not exists importacoes_conta_idx on public.importacoes (conta_id, criado_em desc);
+alter table public.importacoes enable row level security;
+
+create table if not exists public.categorias_aprendidas (
+  id            bigint generated always as identity primary key,
+  usuario_id    uuid not null references public.usuarios(id) on delete cascade,
+  chave         text not null check (char_length(chave) between 1 and 80),   -- estabelecimento normalizado
+  tipo          text not null check (tipo in ('entrada', 'saida', 'investimento')),
+  categoria_id  uuid not null references public.categorias(id) on delete cascade,
+  atualizado_em timestamptz not null default now(),
+  unique (usuario_id, chave, tipo)
+);
+alter table public.categorias_aprendidas enable row level security;
+
+alter table public.transacoes add column if not exists digital       text;
+alter table public.transacoes add column if not exists id_externo    text;
+alter table public.transacoes add column if not exists importacao_id uuid references public.importacoes(id) on delete set null;
+create index if not exists transacoes_digital_idx on public.transacoes (conta_id, digital) where digital is not null;
+
+alter table public.transacoes drop constraint if exists transacoes_origem_check;
+alter table public.transacoes add constraint transacoes_origem_check
+  check (origem in ('manual', 'chat', 'recorrencia', 'importacao', 'pix', 'boleto', 'ocr'));
+
+-- WESFIN - migração 018: previsão e alertas na WESIA.
+--   Perguntas novas no chat, respondidas com contas feitas sobre os lançamentos (sem LLM):
+--     previsao      "como vou fechar o mês?"
+--     gasto_diario  "quanto posso gastar por dia?"
+--     posso_gastar  "posso gastar 200 hoje?" (começo da frase; o valor vem depois)
+--     fatura_alta   "minha fatura está alta?"
+--     meta_ritmo    "vou bater minha meta?"
+--     alertas       "alertas"
+--   As frases ficam em robo_palavras (globais) e podem ser editadas no /admin.
+-- Rode no SQL Editor do Supabase (ou npm run migrar). Pode rodar mais de uma vez.
+
+alter table public.robo_palavras drop constraint if exists robo_palavras_significado_check;
+alter table public.robo_palavras add constraint robo_palavras_significado_check check (significado in (
+  'tipo_saida', 'tipo_entrada', 'tipo_investimento', 'mensal', 'pendente', 'ontem', 'anteontem',
+  'hoje', 'sim', 'nao', 'ajuda', 'saldo', 'ignorar', 'relatorio', 'listar', 'periodo_ano',
+  'ano_passado', 'mes_atual', 'mes_passado', 'mes_01', 'mes_02', 'mes_03', 'mes_04', 'mes_05',
+  'mes_06', 'mes_07', 'mes_08', 'mes_09', 'mes_10', 'mes_11', 'mes_12',
+  'cartao', 'parcelas', 'fatura', 'metas', 'cotacao',
+  'previsao', 'gasto_diario', 'posso_gastar', 'fatura_alta', 'meta_ritmo', 'alertas'));
+
+insert into public.robo_palavras (significado, palavra)
+select s, unnest(p) from (values
+  ('previsao', array['como vou fechar o mes', 'como vai fechar o mes', 'como fecho o mes', 'como termina o mes', 'previsao', 'previsao do mes', 'fechamento do mes', 'vou fechar no azul', 'vou fechar no vermelho']),
+  ('gasto_diario', array['quanto posso gastar por dia', 'quanto posso gastar hoje', 'quanto posso gastar', 'quanto da pra gastar por dia', 'quanto da para gastar por dia', 'gasto diario', 'limite diario', 'quanto posso gastar por dia ate o fim do mes']),
+  ('posso_gastar', array['posso gastar', 'da pra gastar', 'da para gastar', 'consigo gastar', 'posso comprar']),
+  ('fatura_alta', array['minha fatura esta alta', 'minha fatura ta alta', 'a fatura esta alta', 'a fatura ta alta', 'fatura esta alta', 'fatura alta', 'como esta minha fatura', 'como esta a fatura', 'minhas faturas estao altas']),
+  ('meta_ritmo', array['vou bater minha meta', 'vou bater a meta', 'vou bater minhas metas', 'vou bater as metas', 'vou atingir minha meta', 'vou conseguir bater a meta', 'quando bato minha meta', 'ritmo das metas', 'previsao das metas']),
+  ('alertas', array['alertas', 'alerta', 'avisos', 'tem algum alerta', 'algum alerta', 'meus alertas'])
+) as t(s, p)
+on conflict do nothing;

@@ -39,3 +39,6 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Leitor de fotos (copiado de node_modules por scripts/copiar-ocr.mjs)
+public/ocr/
