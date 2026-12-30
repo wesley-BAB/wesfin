@@ -5,7 +5,7 @@
   try {
     if (navigator.doNotTrack === '1' || window.doNotTrack === '1') return;
     var caminho = location.pathname;
-    if (!(caminho === '/' || caminho === '/guias/' || /^\/guias\/[a-z0-9-]+\/$/.test(caminho))) return;
+    if (!(caminho === '/' || caminho === '/guias/' || caminho === '/calculadoras/' || /^\/(guias|calculadoras)\/[a-z0-9-]+\/$/.test(caminho) || /^\/(app-para-controlar-gastos-pelo-celular|app-financeiro-para-casal|controle-financeiro-por-voz|alternativa-a-planilha-de-gastos|controlar-fatura-do-cartao-pelo-app)\/$/.test(caminho))) return;
     var chave = 'wesfin-visita:' + caminho;
     var agora = Date.now();
     try {

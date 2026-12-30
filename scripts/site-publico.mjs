@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { COOKIE_SESSAO, rotasDoApp } from '../src/siteRotas.js';
 import { GUIAS } from '../site/guias.mjs';
 import { paginaGuia, paginaListaGuias } from '../site/modelo-guia.mjs';
+import { CALCULADORAS, PAGINAS_INTENCAO, PUBLICADO_SEO2, ROTAS_SEO2 } from '../site/paginas-seo.mjs';
+import { paginaCalculadora, paginaIntencao, paginaListaCalculadoras } from '../site/modelo-paginas.mjs';
 
 const SITE = 'https://wesfin.com.br';
 const dist = (arquivo) => new URL(`../app/dist/${arquivo}`, import.meta.url);
@@ -34,6 +36,19 @@ for (const guia of GUIAS) {
 }
 copyFileSync(raiz('site/guias.css'), dist('guias.css'));
 copyFileSync(raiz('site/visitantes.js'), dist('visitantes.js'));
+copyFileSync(raiz('site/calculadoras.js'), dist('calculadoras.js'));
+
+// Páginas de intenção: /<slug>/; calculadoras: /calculadoras/ e /calculadoras/<slug>/
+for (const pagina of PAGINAS_INTENCAO) {
+  mkdirSync(dist(pagina.slug), { recursive: true });
+  writeFileSync(dist(`${pagina.slug}/index.html`), paginaIntencao(pagina));
+}
+mkdirSync(dist('calculadoras'), { recursive: true });
+writeFileSync(dist('calculadoras/index.html'), paginaListaCalculadoras());
+for (const calculadora of CALCULADORAS) {
+  mkdirSync(dist(`calculadoras/${calculadora.slug}`), { recursive: true });
+  writeFileSync(dist(`calculadoras/${calculadora.slug}/index.html`), paginaCalculadora(calculadora));
+}
 
 writeFileSync(dist('site.webmanifest'), JSON.stringify({
   id: '/',
@@ -80,6 +95,7 @@ writeFileSync(dist('robots.txt'), [
   'User-agent: *',
   'Allow: /$',
   'Allow: /guias/',
+  ...ROTAS_SEO2.map((r) => `Allow: ${r}`),
   'Disallow: /api/',
   'Disallow: /app.html',
   'Disallow: /404.html',
@@ -95,6 +111,7 @@ const enderecos = [
   { loc: `${SITE}/` },
   { loc: `${SITE}/guias/`, lastmod: ultimoGuia },
   ...GUIAS.map((g) => ({ loc: `${SITE}/guias/${g.slug}/`, lastmod: g.atualizado })),
+  ...ROTAS_SEO2.map((r) => ({ loc: `${SITE}${r}`, lastmod: PUBLICADO_SEO2 })),
 ];
 writeFileSync(dist('sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
@@ -111,4 +128,4 @@ writeFileSync(dist('_redirects'), [
   '',
 ].join('\n'));
 
-console.log(`app/dist: página pública, ${GUIAS.length} guias, 404, robots.txt, sitemap.xml e _redirects (${rotas.length} telas do app)`);
+console.log(`app/dist: página pública, ${GUIAS.length} guias, ${PAGINAS_INTENCAO.length} páginas de intenção, ${CALCULADORAS.length} calculadoras, 404, robots.txt, sitemap.xml e _redirects (${rotas.length} telas do app)`);
