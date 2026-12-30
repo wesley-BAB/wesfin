@@ -10,6 +10,15 @@ linhas.push('', '/_expo/static/*', '  Cache-Control: public, max-age=31536000, i
 // Service worker sempre conferido (atualização chega na hora); leitor de fotos em cache por 30 dias.
 linhas.push('', '/sw.js', '  Cache-Control: no-cache');
 linhas.push('', '/ocr/*', '  Cache-Control: public, max-age=2592000');
+// Assets públicos sem hash no nome: cache de 7 dias com revalidação em segundo plano.
+for (const caminho of ['/og.png', '/favicon.png', '/apple-touch-icon.png', '/marca-fundo-claro.svg', '/marca-fundo-escuro.svg', '/guias.css']) {
+  linhas.push('', caminho, '  Cache-Control: public, max-age=604800, stale-while-revalidate=86400');
+}
+linhas.push('', '/site.webmanifest', '  Cache-Control: public, max-age=86400, stale-while-revalidate=86400');
+// HTML público sempre revalidado, para SEO/conteúdo novo não ficar preso em cache.
+for (const caminho of ['/index.html', '/guias/*', '/404.html']) {
+  linhas.push('', caminho, '  Cache-Control: public, max-age=0, must-revalidate');
+}
 
 writeFileSync(new URL('../app/dist/_headers', import.meta.url), `${linhas.join('\n')}\n`);
 console.log('app/dist/_headers: cabeçalhos de segurança gerados');
