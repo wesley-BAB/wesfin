@@ -81,6 +81,7 @@ ${conteudo}
       <span><a href="/">Início</a> · <a href="/guias/">Guias</a> · <a href="/#precos">Preços</a> · <a href="/login">Entrar</a></span>
     </div>
   </footer>
+  <script src="/visitantes.js" defer></script>
 </body>
 </html>
 `;

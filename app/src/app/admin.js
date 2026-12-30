@@ -5,6 +5,7 @@ import { Marca, NomeMarca } from '../components/Marca';
 import { Avatar } from '../components/Topo';
 import { TreinamentoIA } from '../components/TreinamentoIA';
 import { AprendizadoUsuario } from '../components/AprendizadoUsuario';
+import { VisitantesAdmin } from '../components/VisitantesAdmin';
 import { Botao, BotaoMini, Campo, FolhaTexto, Icone, Vazio } from '../components/ui';
 import { IconeWesia } from '../components/Wesia';
 import { apiAdmin, entrarAdmin, sairAdmin } from '../lib/api';
@@ -147,6 +148,7 @@ function PainelAdmin({ admin, aoSair }) {
       {/* Menu do admin */}
       <View className="flex-row gap-1 border-b border-borda bg-cartao px-3">
         <AbaAdmin ativa={aba === 'usuarios'} onPress={() => setAba('usuarios')} titulo="Usuários" icone={<Icone nome="users" tamanho={17} cor={aba === 'usuarios' ? 'marcaTexto' : 'tinta2'} />} />
+        <AbaAdmin ativa={aba === 'visitantes'} onPress={() => setAba('visitantes')} titulo="Visitantes" icone={<Icone nome="eye" tamanho={17} cor={aba === 'visitantes' ? 'marcaTexto' : 'tinta2'} />} />
         <AbaAdmin ativa={aba === 'ia'} onPress={() => setAba('ia')} titulo="Treinamento da IA" icone={<IconeWesia tamanho={19} cor={aba === 'ia' ? 'marcaTexto' : 'tinta2'} />} />
       </View>
 
@@ -157,7 +159,9 @@ function PainelAdmin({ admin, aoSair }) {
           </View>
         ) : null}
 
-        {aba === 'ia' ? (
+        {aba === 'visitantes' ? (
+          <VisitantesAdmin avisar={avisar} />
+        ) : aba === 'ia' ? (
           <TreinamentoIA avisar={avisar} />
         ) : (
           <>

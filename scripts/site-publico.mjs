@@ -33,6 +33,7 @@ for (const guia of GUIAS) {
   writeFileSync(dist(`guias/${guia.slug}/index.html`), paginaGuia(guia, GUIAS));
 }
 copyFileSync(raiz('site/guias.css'), dist('guias.css'));
+copyFileSync(raiz('site/visitantes.js'), dist('visitantes.js'));
 
 writeFileSync(dist('site.webmanifest'), JSON.stringify({
   id: '/',
