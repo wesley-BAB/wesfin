@@ -41,7 +41,7 @@ test('home tem calculadora 50-30-20 funcional com um campo, slider e exemplos', 
 });
 
 test('home reaproveita calcular503020 via calculadoras.js, sem duplicar a conta', () => {
-  assert.match(home, /<script type="module" src="\/calculadoras\.js"><\/script>/);
+  assert.match(home, /<script type="module" src="\/calculadoras\.js\?v=20261230-mobile"><\/script>/);
   assert.match(calculadorasJs, /\[data-calculadora-home\]/);
   assert.match(calculadorasJs, /calcular503020\(\{ renda: campo\.value \}\)/);
   // O formulário das páginas completas continua ligado do mesmo jeito.

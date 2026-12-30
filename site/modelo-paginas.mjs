@@ -118,7 +118,7 @@ export function paginaCalculadora(calculadora) {
     tipoOg: 'website',
     publicado: PUBLICADO_SEO2,
     atualizado: PUBLICADO_SEO2,
-    scripts: '  <script type="module" src="/calculadoras.js"></script>',
+    scripts: '  <script type="module" src="/calculadoras.js?v=20261230-mobile"></script>',
     dadosEstruturados: [
       {
         '@type': 'WebApplication',
