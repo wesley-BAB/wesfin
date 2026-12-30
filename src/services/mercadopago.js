@@ -8,15 +8,17 @@ const BASE = 'https://api.mercadopago.com';
 
 export const mpConfigurado = () => Boolean(config.mpAccessToken);
 
-export async function mp(metodo, caminho, corpo) {
+export async function mp(metodo, caminho, corpo, { idempotencyKey } = {}) {
   if (!mpConfigurado()) throw new HttpError(503, 'Pagamentos ainda não configurados');
   const resposta = await fetch(BASE + caminho, {
     method: metodo,
     headers: {
       Authorization: `Bearer ${config.mpAccessToken}`,
       'Content-Type': 'application/json',
-      // Repetir a mesma chamada (rede caiu no meio) não cobra duas vezes.
-      ...(metodo === 'POST' ? { 'X-Idempotency-Key': crypto.randomUUID() } : {}),
+      // Repetir a mesma chamada (rede caiu no meio) não cobra duas vezes. Quem
+      // cria cobrança passa uma chave determinística (mesma intenção = mesma
+      // chave); sem ela, cada POST ganha uma chave nova.
+      ...(metodo === 'POST' ? { 'X-Idempotency-Key': idempotencyKey ?? crypto.randomUUID() } : {}),
     },
     body: corpo ? JSON.stringify(corpo) : undefined,
     signal: AbortSignal.timeout(15_000),
