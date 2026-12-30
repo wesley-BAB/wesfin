@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { config } from '../src/config.js';
-import { encadearPeriodos, situacaoDoPlano, somarMesesData } from '../src/services/assinaturas.js';
+import { chaveIdempotenciaPix, encadearPeriodos, situacaoDoPlano, somarMesesData } from '../src/services/assinaturas.js';
 import { conferirAssinaturaWebhook } from '../src/services/mercadopago.js';
 
 const agora = new Date('2026-12-14T12:00:00Z');
@@ -58,4 +58,19 @@ test('assinatura do webhook', () => {
   } finally {
     config.mpWebhookSecret = antes;
   }
+});
+
+test('chave de idempotência do Pix é determinística por intenção de compra', () => {
+  const a = chaveIdempotenciaPix('usuario-1', 'anual', null);
+  // Repetir a mesma chamada (clique duplo, retry) usa a mesma chave.
+  assert.equal(chaveIdempotenciaPix('usuario-1', 'anual', null), a);
+  // Outra pessoa, outro plano ou uma compra depois de um pagamento anterior
+  // são intenções diferentes e ganham chaves diferentes.
+  assert.notEqual(chaveIdempotenciaPix('usuario-2', 'anual', null), a);
+  assert.notEqual(chaveIdempotenciaPix('usuario-1', 'mensal', null), a);
+  assert.notEqual(chaveIdempotenciaPix('usuario-1', 'anual', 'pagamento-1'), a);
+  assert.notEqual(
+    chaveIdempotenciaPix('usuario-1', 'anual', 'pagamento-2'),
+    chaveIdempotenciaPix('usuario-1', 'anual', 'pagamento-1'),
+  );
 });

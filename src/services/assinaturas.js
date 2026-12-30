@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { config } from '../config.js';
 import { buscarTodas, db, q, HttpError } from '../db.js';
 import { competencia, mesAtual } from '../datas.js';
@@ -119,17 +120,36 @@ function erroDePagamento(e, mensagem) {
   throw new HttpError(400, mensagem);
 }
 
-// Pix do plano. Se já houver um Pix do mesmo plano aberto por mais 10 minutos, devolve ele.
+// Chave de idempotência do Pix: mesma pessoa + mesmo plano + mesmo último
+// pagamento = mesma intenção de compra, então repetir a chamada (clique duplo,
+// rede que caiu, duas abas) devolve a mesma order no Mercado Pago em vez de
+// criar outra cobrança pagável. Depois que um pagamento existe (cancelado,
+// expirado ou pago), o id dele muda a chave e uma compra nova é outra intenção.
+export function chaveIdempotenciaPix(usuarioId, plano, ultimoPagamentoId = null) {
+  return crypto.createHash('sha256').update(`wesfin-pix:${usuarioId}:${plano}:${ultimoPagamentoId ?? 'primeiro'}`).digest('hex');
+}
+
+// Pix do plano. Um Pix pendente e ainda válido do mesmo plano é reusado (mesmo
+// faltando pouco para expirar: gerar outro deixaria dois códigos pagáveis).
+// Pix pendente de outro plano é cancelado antes, pelo mesmo motivo.
 export async function criarPix(usuario, plano) {
   const p = PLANOS[plano];
-  const aberto = await q(
+  const agora = new Date().toISOString();
+  const abertos = await buscarTodas(() =>
     db.from('pagamentos').select('*')
-      .eq('usuario_id', usuario.id).eq('origem', 'order').eq('plano', plano).eq('status', 'pendente')
-      .gt('expira_em', new Date(Date.now() + 10 * 60_000).toISOString())
-      .order('criado_em', { ascending: false }).limit(1).maybeSingle(),
+      .eq('usuario_id', usuario.id).eq('origem', 'order').eq('status', 'pendente')
+      .gt('expira_em', agora)
+      .order('criado_em', { ascending: false }).order('id'),
   );
-  if (aberto) return aberto;
+  const mesmoPlano = abertos.find((a) => a.plano === plano);
+  if (mesmoPlano) return mesmoPlano;
+  for (const outro of abertos) await cancelarPix(usuario.id, outro.id);
 
+  const ultimo = await q(
+    db.from('pagamentos').select('id')
+      .eq('usuario_id', usuario.id).eq('origem', 'order').eq('plano', plano)
+      .order('criado_em', { ascending: false }).order('id').limit(1).maybeSingle(),
+  );
   const valor = p.valor.toFixed(2);
   const order = await mp('POST', '/v1/orders', {
     type: 'online',
@@ -138,23 +158,32 @@ export async function criarPix(usuario, plano) {
     external_reference: `${usuario.id}_${plano}`, // só letras, números, - e _
     payer: { email: usuario.email },
     transactions: { payments: [{ amount: valor, payment_method: { id: 'pix', type: 'bank_transfer' }, expiration_time: VALIDADE_PIX }] },
-  }).catch((e) => erroDePagamento(e, 'Não foi possível gerar o Pix agora. Tente de novo em instantes.'));
+  }, { idempotencyKey: chaveIdempotenciaPix(usuario.id, plano, ultimo?.id) })
+    .catch((e) => erroDePagamento(e, 'Não foi possível gerar o Pix agora. Tente de novo em instantes.'));
   const cobranca = order.transactions.payments[0];
-  return q(
-    db.from('pagamentos').insert({
-      usuario_id: usuario.id,
-      mp_id: order.id,
-      origem: 'order',
-      forma: 'pix',
-      plano,
-      valor: p.valor,
-      status: STATUS_ORDER[order.status] ?? 'pendente',
-      status_detalhe: order.status_detail,
-      pix_copia_cola: cobranca.payment_method.qr_code,
-      pix_qr_base64: cobranca.payment_method.qr_code_base64,
-      expira_em: cobranca.date_of_expiration,
-    }).select().single(),
-  );
+  try {
+    return await q(
+      db.from('pagamentos').insert({
+        usuario_id: usuario.id,
+        mp_id: order.id,
+        origem: 'order',
+        forma: 'pix',
+        plano,
+        valor: p.valor,
+        status: STATUS_ORDER[order.status] ?? 'pendente',
+        status_detalhe: order.status_detail,
+        pix_copia_cola: cobranca.payment_method.qr_code,
+        pix_qr_base64: cobranca.payment_method.qr_code_base64,
+        expira_em: cobranca.date_of_expiration,
+      }).select().single(),
+    );
+  } catch (e) {
+    // Corrida entre duas chamadas: a outra já gravou esta mesma order.
+    if (e.status !== 409) throw e;
+    const existente = await q(db.from('pagamentos').select('*').eq('mp_id', order.id).maybeSingle());
+    if (!existente) throw e;
+    return existente;
+  }
 }
 
 // Confere no Mercado Pago a situação de um Pix (order) nosso e atualiza o Plus.
@@ -180,7 +209,7 @@ export async function cancelarPix(usuarioId, id) {
   const pagamento = await q(db.from('pagamentos').select('mp_id, status').eq('id', id).eq('usuario_id', usuarioId).eq('origem', 'order').maybeSingle());
   if (!pagamento) throw new HttpError(404, 'Pagamento não encontrado');
   if (pagamento.status === 'pendente') {
-    await mp('POST', `/v1/orders/${encodeURIComponent(pagamento.mp_id)}/cancel`).catch((e) => {
+    await mp('POST', `/v1/orders/${encodeURIComponent(pagamento.mp_id)}/cancel`, null, { idempotencyKey: `wesfin-cancelar-${pagamento.mp_id}` }).catch((e) => {
       if (!e.mp || e.mp.status >= 500) throw e;
       console.warn('[pagamentos]', e.message); // segue para conferir a situação real
     });
@@ -206,7 +235,8 @@ export async function assinarCartao(usuario, plano, { token, email }) {
     status: 'authorized',
     back_url: `${config.siteUrl}/assinatura`,
     auto_recurring: { frequency: p.meses, frequency_type: 'months', transaction_amount: p.valor, currency_id: 'BRL' },
-  }).catch((e) => erroDePagamento(e, 'O cartão não foi aceito. Confira os dados ou tente outro cartão.'));
+  }, { idempotencyKey: crypto.createHash('sha256').update(`wesfin-cartao:${usuario.id}:${plano}:${token}`).digest('hex') })
+    .catch((e) => erroDePagamento(e, 'O cartão não foi aceito. Confira os dados ou tente outro cartão.'));
   await q(
     db.from('assinaturas').upsert({
       usuario_id: usuario.id,
