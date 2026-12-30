@@ -162,11 +162,15 @@ if (typeof document !== 'undefined') {
   // Reaproveita calcular503020; o resultado já vem preenchido no HTML para
   // funcionar mesmo antes/sem JavaScript, e aqui só atualiza ao digitar.
   document.querySelectorAll('[data-calculadora-home]').forEach((formulario) => {
+    // O painel de resultado fica FORA do <form> (é irmão dele no card):
+    // procurar só dentro do formulário não encontra nada e nenhum
+    // listener é ligado — foi o bug do slider que não atualizava.
+    const escopo = formulario.closest('.calc-card') || document;
     const campo = formulario.querySelector('[data-renda]');
     const faixa = formulario.querySelector('[data-renda-faixa]');
     const erro = formulario.querySelector('[data-erro-home]');
-    const resumo = formulario.querySelector('[data-resumo-home]');
-    const resultado = formulario.querySelector('[data-resultado-home]');
+    const resumo = escopo.querySelector('[data-resumo-home]');
+    const resultado = escopo.querySelector('[data-resultado-home]');
     const exemplos = [...formulario.querySelectorAll('[data-renda-exemplo]')];
     if (!campo || !resultado) return;
     let avisoPendente = null;
@@ -188,11 +192,11 @@ if (typeof document !== 'undefined') {
         ['objetivos', r.objetivos, 20],
       ];
       for (const [nome, valor, percentual] of partes) {
-        const texto = formulario.querySelector(`[data-valor="${nome}"]`);
+        const texto = escopo.querySelector(`[data-valor="${nome}"]`);
         if (texto) texto.textContent = moeda(valor);
-        const barra = formulario.querySelector(`[data-barra="${nome}"]`);
+        const barra = escopo.querySelector(`[data-barra="${nome}"]`);
         if (barra) barra.style.setProperty('--largura', `${percentual}%`);
-        const pilha = formulario.querySelector(`[data-pilha="${nome}"]`);
+        const pilha = escopo.querySelector(`[data-pilha="${nome}"]`);
         if (pilha) pilha.style.setProperty('--largura', `${percentual}%`);
       }
       if (faixa) {
@@ -215,11 +219,17 @@ if (typeof document !== 'undefined') {
     };
 
     campo.addEventListener('input', atualizar);
+    campo.addEventListener('change', atualizar);
     campo.addEventListener('blur', () => {
       const r = calcular503020({ renda: campo.value });
       if (r) campo.value = r.renda.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     });
-    if (faixa) faixa.addEventListener('input', () => aplicarRenda(faixa.value));
+    if (faixa) {
+      // input cobre o arrasto no Android/Chrome; change cobre soltar,
+      // teclado e navegadores que só disparam no fim do gesto.
+      faixa.addEventListener('input', () => aplicarRenda(faixa.value));
+      faixa.addEventListener('change', () => aplicarRenda(faixa.value));
+    }
     exemplos.forEach((botao) => botao.addEventListener('click', () => aplicarRenda(botao.dataset.rendaExemplo)));
     formulario.addEventListener('submit', (evento) => { evento.preventDefault(); atualizar(); });
     atualizar();

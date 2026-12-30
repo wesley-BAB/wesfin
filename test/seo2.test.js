@@ -44,7 +44,7 @@ test('calculadoras têm formulário acessível, fórmula, aviso e dados estrutur
     assert.match(html, /aria-live="polite"/);
     assert.match(html, /não são enviados ao WESFIN/);
     assert.match(html, /não é aconselhamento financeiro personalizado/);
-    assert.match(html, /src="\/calculadoras\.js"/);
+    assert.match(html, /src="\/calculadoras\.js\?v=20261230-mobile"/);
     assert.deepEqual(jsonLd(html).map((item) => item['@type']), ['WebApplication', 'FAQPage', 'BreadcrumbList']);
   }
   const lista = paginaListaCalculadoras();
