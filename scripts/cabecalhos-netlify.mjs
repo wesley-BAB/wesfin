@@ -11,12 +11,12 @@ linhas.push('', '/_expo/static/*', '  Cache-Control: public, max-age=31536000, i
 linhas.push('', '/sw.js', '  Cache-Control: no-cache');
 linhas.push('', '/ocr/*', '  Cache-Control: public, max-age=2592000');
 // Assets públicos sem hash no nome: cache de 7 dias com revalidação em segundo plano.
-for (const caminho of ['/og.png', '/favicon.png', '/apple-touch-icon.png', '/marca-fundo-claro.svg', '/marca-fundo-escuro.svg', '/guias.css', '/visitantes.js']) {
+for (const caminho of ['/og.png', '/favicon.png', '/apple-touch-icon.png', '/marca-fundo-claro.svg', '/marca-fundo-escuro.svg', '/guias.css', '/visitantes.js', '/calculadoras.js']) {
   linhas.push('', caminho, '  Cache-Control: public, max-age=604800, stale-while-revalidate=86400');
 }
 linhas.push('', '/site.webmanifest', '  Cache-Control: public, max-age=86400, stale-while-revalidate=86400');
 // HTML público sempre revalidado, para SEO/conteúdo novo não ficar preso em cache.
-for (const caminho of ['/index.html', '/guias/*', '/404.html']) {
+for (const caminho of ['/index.html', '/guias/*', '/calculadoras/*', '/app-para-controlar-gastos-pelo-celular/*', '/app-financeiro-para-casal/*', '/controle-financeiro-por-voz/*', '/alternativa-a-planilha-de-gastos/*', '/controlar-fatura-do-cartao-pelo-app/*', '/404.html']) {
   linhas.push('', caminho, '  Cache-Control: public, max-age=0, must-revalidate');
 }
 

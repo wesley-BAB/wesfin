@@ -8,7 +8,7 @@ const dataBr = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('pt-BR',
 
 const ORGANIZACAO = { '@type': 'Organization', name: 'WESFIN', url: `${SITE}/`, logo: `${SITE}/apple-touch-icon.png` };
 
-function pagina({ titulo, descricao, url, tipoOg = 'article', dadosEstruturados, conteudo, publicado, atualizado }) {
+export function paginaPublica({ titulo, descricao, url, tipoOg = 'article', dadosEstruturados, conteudo, publicado, atualizado, scripts = '' }) {
   return `<!doctype html>
 <html lang="pt-BR">
 <head>
@@ -68,6 +68,7 @@ ${json({ '@context': 'https://schema.org', '@graph': dadosEstruturados })}
         <a class="so-largo" href="/#recursos">Recursos</a>
         <a class="so-largo" href="/#precos">Preços</a>
         <a class="so-largo" href="/guias/">Guias</a>
+        <a class="so-largo" href="/calculadoras/">Calculadoras</a>
         <a class="botao primario" href="/login">Entrar</a>
       </nav>
     </div>
@@ -78,10 +79,11 @@ ${conteudo}
   <footer>
     <div class="largura">
       <span>© WESFIN · Controle financeiro pessoal</span>
-      <span><a href="/">Início</a> · <a href="/guias/">Guias</a> · <a href="/#precos">Preços</a> · <a href="/login">Entrar</a></span>
+      <span><a href="/">Início</a> · <a href="/guias/">Guias</a> · <a href="/calculadoras/">Calculadoras</a> · <a href="/#precos">Preços</a> · <a href="/login">Entrar</a></span>
     </div>
   </footer>
   <script src="/visitantes.js" defer></script>
+${scripts}
 </body>
 </html>
 `;
@@ -97,7 +99,7 @@ const chamada = `
 export function paginaGuia(guia, todos) {
   const url = `${SITE}/guias/${guia.slug}/`;
   const outros = todos.filter((g) => g.slug !== guia.slug).slice(0, 3);
-  return pagina({
+  return paginaPublica({
     titulo: `${guia.titulo} | WESFIN`,
     descricao: guia.resumo,
     url,
@@ -133,6 +135,14 @@ export function paginaGuia(guia, todos) {
       <p class="meta">Atualizado em <time datetime="${guia.atualizado}">${dataBr(guia.atualizado)}</time> · ${guia.leitura} min de leitura</p>
 ${guia.corpo}
 ${chamada}
+      <section class="relacionados" aria-labelledby="ferramentas-relacionadas">
+        <h2 id="ferramentas-relacionadas">Ferramentas e próximos passos</h2>
+        <div class="cartoes">
+          <a class="cartao" href="/calculadoras/"><strong>Calculadoras financeiras gratuitas</strong><span>Regra 50-30-20, reserva de emergência, juros da fatura e meta mensal.</span></a>
+          <a class="cartao" href="/app-para-controlar-gastos-pelo-celular/"><strong>App para controlar gastos pelo celular</strong><span>Registre por texto ou voz e acompanhe o mês sem planilha.</span></a>
+          <a class="cartao" href="/controle-financeiro-por-voz/"><strong>Controle financeiro por voz</strong><span>Anote gastos falando frases simples para a WESIA.</span></a>
+        </div>
+      </section>
       <section class="relacionados" aria-labelledby="relacionados">
         <h2 id="relacionados">Continue lendo</h2>
         <div class="cartoes">
@@ -145,7 +155,7 @@ ${outros.map((g) => `          <a class="cartao" href="/guias/${g.slug}/"><stron
 
 export function paginaListaGuias(todos) {
   const url = `${SITE}/guias/`;
-  return pagina({
+  return paginaPublica({
     titulo: 'Guias de finanças pessoais: gastos, cartão e metas | WESFIN',
     descricao: 'Guias práticos e gratuitos para controlar gastos, organizar a fatura do cartão, montar a reserva de emergência e cuidar do dinheiro a dois.',
     url,
@@ -178,6 +188,15 @@ export function paginaListaGuias(todos) {
       <div class="cartoes lista">
 ${todos.map((g) => `        <a class="cartao" href="/guias/${g.slug}/"><strong>${esc(g.titulo)}</strong><span>${esc(g.resumo)}</span><em>${g.leitura} min de leitura</em></a>`).join('\n')}
       </div>
+      <section class="relacionados" aria-labelledby="ferramentas-guias">
+        <h2 id="ferramentas-guias">Calculadoras e páginas práticas</h2>
+        <div class="cartoes lista">
+          <a class="cartao" href="/calculadoras/"><strong>Calculadoras financeiras gratuitas</strong><span>Faça as contas no navegador, sem enviar seus valores.</span></a>
+          <a class="cartao" href="/app-financeiro-para-casal/"><strong>App financeiro para casal</strong><span>Contas da casa, faturas e metas visíveis para os dois.</span></a>
+          <a class="cartao" href="/alternativa-a-planilha-de-gastos/"><strong>Alternativa à planilha de gastos</strong><span>Controle diário sem fórmulas e sem reconstruir o passado.</span></a>
+          <a class="cartao" href="/controlar-fatura-do-cartao-pelo-app/"><strong>Controlar a fatura do cartão pelo app</strong><span>Parcelas futuras e limite usado antes do vencimento.</span></a>
+        </div>
+      </section>
 ${chamada}
     </div>`,
   });

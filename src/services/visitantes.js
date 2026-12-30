@@ -68,8 +68,17 @@ export function normalizarCaminho(valor) {
   caminho = caminho.replace(/\/{2,}/g, '/').toLowerCase();
   if (caminho !== '/' && caminho.endsWith('/')) caminho = caminho.slice(0, -1);
   if (caminho === '/guias') caminho = '/guias/';
-  if (caminho.startsWith('/guias/') && !caminho.endsWith('/')) caminho += '/';
-  if (caminho === '/' || caminho === '/guias/' || /^\/guias\/[a-z0-9-]+\/$/.test(caminho)) return caminho;
+  if (caminho === '/calculadoras') caminho = '/calculadoras/';
+  if ((caminho.startsWith('/guias/') || caminho.startsWith('/calculadoras/')) && !caminho.endsWith('/')) caminho += '/';
+  const paginasIntencao = new Set([
+    '/app-para-controlar-gastos-pelo-celular/',
+    '/app-financeiro-para-casal/',
+    '/controle-financeiro-por-voz/',
+    '/alternativa-a-planilha-de-gastos/',
+    '/controlar-fatura-do-cartao-pelo-app/',
+  ]);
+  if (paginasIntencao.has(`${caminho}/`)) caminho += '/';
+  if (caminho === '/' || caminho === '/guias/' || caminho === '/calculadoras/' || paginasIntencao.has(caminho) || /^\/(guias|calculadoras)\/[a-z0-9-]+\/$/.test(caminho)) return caminho;
   return null;
 }
 
