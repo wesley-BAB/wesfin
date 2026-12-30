@@ -9,6 +9,7 @@ import { conferirSenha } from '../senha.js';
 import * as v from '../validacao.js';
 import treinamentoRobo from './adminRobo.js';
 import wesiaDoUsuario from './adminWesiaUsuario.js';
+import { resumoVisitantes } from '../services/visitantes.js';
 
 const router = Router();
 
@@ -52,6 +53,8 @@ router.post('/sair', async (req, res) => {
 router.use(autenticarAdmin);
 
 router.get('/me', (req, res) => res.json({ usuario: req.admin.usuario }));
+
+router.get('/visitantes', async (req, res) => res.json(await resumoVisitantes()));
 
 router.use('/robo', treinamentoRobo);
 router.use('/usuarios/:id/wesia', wesiaDoUsuario);

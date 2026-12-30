@@ -26,7 +26,7 @@ App financeiro simples, web e celular: entradas, saídas e investimentos, contas
 | Minha assinatura | Plano atual, planos do WESIA Plus, pagamento com Pix ou cartão dentro do site e histórico de pagamentos |
 | Histórico | Quem fez o quê, com data e hora |
 | Baixar lançamentos | Escolha o período (ou um atalho: este mês, mês passado, últimos 3 meses, este ano, ano passado) e baixe uma planilha CSV que abre no Excel e no Google Planilhas (`GET /api/transacoes/exportar?inicio=AAAA-MM-DD&fim=AAAA-MM-DD`, até 5 anos). No celular, o arquivo vai pelo compartilhar do sistema |
-| `/admin` | Login próprio (tabela `administradores`), lista e exclusão de usuários, Plus de cortesia, **WESIA aprendeu** de cada usuário (categoria por estabelecimento, palavras ensinadas e hábitos: trocar, esquecer, ligar/desligar aviso e resetar, sem mexer em lançamentos; o usuário não vê essa tela), Treinamento da IA (vocabulário, respostas, fila de aprendizado e **Autonomia**: métricas, calibração, candidatos, quarentena, simulação, critérios e classificador) |
+| `/admin` | Login próprio (tabela `administradores`), lista e exclusão de usuários, Plus de cortesia, **WESIA aprendeu** de cada usuário (categoria por estabelecimento, palavras ensinadas e hábitos: trocar, esquecer, ligar/desligar aviso e resetar, sem mexer em lançamentos; o usuário não vê essa tela), **Visitantes** (número aproximado, origem, páginas, campanhas UTM, dispositivo/navegador e série diária do site público), Treinamento da IA (vocabulário, respostas, fila de aprendizado e **Autonomia**: métricas, calibração, candidatos, quarentena, simulação, critérios e classificador) |
 
 ### Comandos do registro rápido
 
@@ -217,6 +217,10 @@ O chat nunca mostra percentual. No /admin, a precisão real por faixa só é cha
 Segurança: as tabelas por pessoa (`wesia_eventos`, `wesia_habitos`, `categorias_aprendidas`) têm RLS com política "só o dono" (`auth.uid()`) para qualquer acesso direto; as do admin ficam sem política (só a API). Logs nunca levam a frase nem valores (o log de "aprendi" guarda só palavra e significado).
 
 **Limitações conhecidas:** detectar nome de pessoa é heurístico (lista de nomes comuns + "pix pro Fulano"); na dúvida a frase é tratada como pessoal e fica fora do global, o que deixa a base de regressão menor. A calibração precisa de volume (30+ desfechos por faixa) e "ignorou" só conta 24 h depois. A simulação usa as categorias padrão (a categoria de cada pessoa pode ter outro nome). O ciclo automático roda a partir do chat (no Netlify não há tarefa agendada); o botão do /admin roda na hora. Hábitos precisam de 2-3 meses de lançamentos.
+
+### Visitantes do site (migração 020)
+
+`/admin` → **Visitantes** mostra hoje, 7 dias, 30 dias e total (visitantes aproximados e visitas), série diária, de onde vêm (Google/busca, redes sociais, direto, outros sites e campanhas UTM), páginas mais visitadas, dispositivo, navegador, país quando o provedor envia e últimos acessos agregados. A coleta é própria e gratuita: `site/visitantes.js`, servido na página inicial e nos guias, manda caminho, referrer e UTM para `POST /api/visitantes`; `GET /api/admin/visitantes` exige sessão de admin. Não conta admin logado, bots conhecidos, API nem assets, respeita Do Not Track e não guarda IP bruto, e-mail ou ID de usuário. O visitante único é um hash que muda todo dia (IP + navegador + sal do servidor), então em 7/30 dias ele soma visitantes por dia, não pessoas distintas no período inteiro. Os dados ficam em `visitantes_site` (RLS sem política, só a API), com retenção de 400 dias. **Para começar a contar, rode a migração 020** no SQL Editor do Supabase ou `npm run migrar`; sem ela, site e admin continuam funcionando e a tela avisa que a migração está pendente.
 
 ### Tema
 "Modo escuro" fica no menu e é salvo em `usuarios.preferencias.tema`: vale em qualquer aparelho em que a pessoa entrar.

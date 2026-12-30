@@ -17,6 +17,7 @@ import logsRoutes from './routes/logs.js';
 import adminRoutes from './routes/admin.js';
 import assinaturaRoutes from './routes/assinatura.js';
 import webhookMercadoPago from './routes/webhookMercadoPago.js';
+import visitantesRoutes from './routes/visitantes.js';
 import { CABECALHOS_API } from './seguranca.js';
 import { HttpError } from './db.js';
 
@@ -68,6 +69,7 @@ app.use('/api/importar', autenticar, exigirConta, importarRoutes);
 app.use('/api/previsao', autenticar, exigirConta, previsaoRoutes);
 app.use('/api/logs', autenticar, exigirConta, logsRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/visitantes', visitantesRoutes);
 app.use('/api/assinatura', autenticar, assinaturaRoutes);
 app.use('/api/pagamentos/webhook', webhookMercadoPago);
 app.use('/api', (req, res) => res.status(404).json({ erro: 'Rota não encontrada' }));

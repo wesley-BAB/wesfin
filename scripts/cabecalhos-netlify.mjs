@@ -11,7 +11,7 @@ linhas.push('', '/_expo/static/*', '  Cache-Control: public, max-age=31536000, i
 linhas.push('', '/sw.js', '  Cache-Control: no-cache');
 linhas.push('', '/ocr/*', '  Cache-Control: public, max-age=2592000');
 // Assets públicos sem hash no nome: cache de 7 dias com revalidação em segundo plano.
-for (const caminho of ['/og.png', '/favicon.png', '/apple-touch-icon.png', '/marca-fundo-claro.svg', '/marca-fundo-escuro.svg', '/guias.css']) {
+for (const caminho of ['/og.png', '/favicon.png', '/apple-touch-icon.png', '/marca-fundo-claro.svg', '/marca-fundo-escuro.svg', '/guias.css', '/visitantes.js']) {
   linhas.push('', caminho, '  Cache-Control: public, max-age=604800, stale-while-revalidate=86400');
 }
 linhas.push('', '/site.webmanifest', '  Cache-Control: public, max-age=86400, stale-while-revalidate=86400');
