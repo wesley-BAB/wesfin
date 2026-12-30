@@ -8,7 +8,7 @@ import { diasDaFatura, faturaDaCompra, somarMeses } from './fatura.js';
 const MESES_HISTORICO = 24; // faturas mais antigas que isso não entram no limite usado
 
 export const cartoesDaConta = (contaId) =>
-  q(db.from('cartoes').select('*').eq('conta_id', contaId).eq('ativo', true).order('nome'));
+  buscarTodas(() => db.from('cartoes').select('*').eq('conta_id', contaId).eq('ativo', true).order('nome').order('id'));
 
 export async function garantirCartao(req, id) {
   const cartao = await q(db.from('cartoes').select('*').eq('id', id).eq('conta_id', req.conta.id).eq('ativo', true).maybeSingle());
@@ -38,7 +38,7 @@ export async function resumoCartoes(contaId) {
   const desde = competencia(somarMeses(mesAtual(), -MESES_HISTORICO));
   const [compras, pagas] = await Promise.all([
     comprasDosCartoes(ids, desde),
-    q(db.from('faturas').select('cartao_id, competencia, paga_em').in('cartao_id', ids).gte('competencia', desde)),
+    buscarTodas(() => db.from('faturas').select('cartao_id, competencia, paga_em').in('cartao_id', ids).gte('competencia', desde).order('id')),
   ]);
   const paga = new Set(pagas.map((f) => `${f.cartao_id}|${f.competencia}`));
   const agora = new Date();

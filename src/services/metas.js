@@ -10,7 +10,7 @@ export async function garantirMeta(req, id) {
 }
 
 export async function metasDaConta(contaId) {
-  const metas = await q(db.from('metas').select('*').eq('conta_id', contaId).order('criado_em'));
+  const metas = await buscarTodas(() => db.from('metas').select('*').eq('conta_id', contaId).order('criado_em').order('id'));
   if (!metas.length) return [];
   const movimentos = await buscarTodas(() =>
     db.from('transacoes').select('meta_id, tipo, valor').in('meta_id', metas.map((m) => m.id)).eq('status', 'pago').order('id'),

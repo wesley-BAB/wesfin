@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { db, q, HttpError } from '../db.js';
+import { buscarTodas, db, q, HttpError } from '../db.js';
 import { papelNaConta } from '../middleware/auth.js';
 import { planoDoUsuario } from '../services/assinaturas.js';
 import { contasDoUsuario, criarConta } from '../services/contas.js';
@@ -38,11 +38,12 @@ router.patch('/:id', async (req, res) => {
 router.get('/:id/membros', async (req, res) => {
   const contaId = v.id(req.params.id);
   await exigirPapel(req, contaId);
-  const membros = await q(
+  const membros = await buscarTodas(() =>
     db.from('conta_membros')
       .select('id, email, papel, criado_em, usuario:usuarios(nome, foto_url)')
       .eq('conta_id', contaId)
-      .order('criado_em'),
+      .order('criado_em')
+      .order('id'),
   );
   res.json(membros);
 });

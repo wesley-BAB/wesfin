@@ -1,4 +1,4 @@
-import { db, q } from '../db.js';
+import { buscarTodas, db, q } from '../db.js';
 
 // Cores seguem a ordem da paleta categórica (validada para daltonismo).
 export const CATEGORIAS_PADRAO = [
@@ -26,11 +26,12 @@ export async function criarCategoriasPadrao(usuarioId) {
 }
 
 export async function contasDoUsuario(usuarioId) {
-  const linhas = await q(
+  const linhas = await buscarTodas(() =>
     db.from('conta_membros')
       .select('papel, conta:contas(id, nome, dono_id, criado_em)')
       .eq('usuario_id', usuarioId)
-      .order('criado_em'),
+      .order('criado_em')
+      .order('id'),
   );
   return linhas.filter((l) => l.conta).map((l) => ({ ...l.conta, papel: l.papel }));
 }

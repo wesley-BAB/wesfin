@@ -369,13 +369,13 @@ router.post('/', async (req, res) => {
   return registrar(req, res, robo, mensagem, {});
 });
 
-const categoriasDoUsuario = (req) => q(db.from('categorias').select('id, nome, tipo').eq('usuario_id', req.usuario.id));
+const categoriasDoUsuario = (req) => buscarTodas(() => db.from('categorias').select('id, nome, tipo').eq('usuario_id', req.usuario.id).order('id'));
 
 // Cartões e metas da conta: o parser reconhece "no nubank", "em 3x" e "guardei 200 viagem".
 async function extrasDaConta(req) {
   const [cartoes, metas] = await Promise.all([
     cartoesDaConta(req.conta.id),
-    q(db.from('metas').select('id, nome').eq('conta_id', req.conta.id)),
+    buscarTodas(() => db.from('metas').select('id, nome').eq('conta_id', req.conta.id).order('id')),
   ]);
   return { cartoes, metas };
 }
@@ -385,10 +385,10 @@ async function foraDoPadrao(req, lido, config, categorias) {
   const p = config.padrao;
   if (lido.tipo !== 'saida' || !lido.categoria_id || lido.valor < p.acima) return null;
   const desde = new Date(Date.now() - 90 * 86_400_000).toISOString();
-  const lista = await q(
+  const lista = await buscarTodas(() =>
     db.from('transacoes').select('valor')
       .eq('conta_id', req.conta.id).eq('tipo', 'saida').eq('categoria_id', lido.categoria_id)
-      .is('recorrencia_id', null).is('compra_id', null).gte('data', desde).limit(1000),
+      .is('recorrencia_id', null).is('compra_id', null).gte('data', desde).order('id'),
   );
   if (lista.length < p.minimo_lancamentos) return null;
   const media = Math.round((lista.reduce((t, x) => t + Number(x.valor), 0) / lista.length) * 100) / 100;
@@ -661,7 +661,7 @@ async function registrarGuiado(req, res) {
     categoria = await q(db.from('categorias').select('id, nome').eq('id', id).single());
   } else {
     const nome = v.texto(g.categoria_nome, 'a categoria', { max: 40 });
-    const categorias = await q(db.from('categorias').select('id, nome, tipo').eq('usuario_id', req.usuario.id));
+    const categorias = await categoriasDoUsuario(req);
     const r = await categoriaDoChat(req, nome, tipo, categorias);
     categoria = { id: r.id, nome: categorias.find((c) => c.id === r.id)?.nome ?? nome };
     categoriaCriada = r.criada;

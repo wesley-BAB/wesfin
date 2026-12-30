@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { db, q, HttpError } from '../db.js';
+import { buscarTodas, db, q, HttpError } from '../db.js';
 import { registrarLog } from '../services/logs.js';
 import * as v from '../validacao.js';
 
@@ -8,7 +8,7 @@ const router = Router();
 const TIPOS = ['entrada', 'saida', 'ambos', 'investimento'];
 
 router.get('/', async (req, res) => {
-  res.json(await q(db.from('categorias').select('*').eq('usuario_id', req.usuario.id).order('nome')));
+  res.json(await buscarTodas(() => db.from('categorias').select('*').eq('usuario_id', req.usuario.id).order('nome').order('id')));
 });
 
 router.post('/', async (req, res) => {

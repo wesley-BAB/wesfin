@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { db, HttpError, q } from '../db.js';
+import { buscarTodas, db, HttpError, q } from '../db.js';
 import { registrarLog } from '../services/logs.js';
 import { aprendizadoDoUsuario, alterarEstabelecimento, apagarEstabelecimento, apagarPalavra, resetarAprendizado } from '../services/wesia-usuario.js';
 import * as v from '../validacao.js';
@@ -29,7 +29,7 @@ router.get('/', async (req, res) => {
   const id = await usuario(req);
   const [dados, categorias] = await Promise.all([
     aprendizadoDoUsuario(id),
-    q(db.from('categorias').select('id, nome, tipo, cor').eq('usuario_id', id).order('nome')),
+    buscarTodas(() => db.from('categorias').select('id, nome, tipo, cor').eq('usuario_id', id).order('nome').order('id')),
   ]);
   res.json({ ...dados, categorias });
 });
