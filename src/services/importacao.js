@@ -84,7 +84,7 @@ function offsetMs() {
 
 export async function contextoDeSugestao(req) {
   const [categorias, aprendidas, recentes] = await Promise.all([
-    q(db.from('categorias').select('id, nome, tipo, cor').eq('usuario_id', req.usuario.id)),
+    buscarTodas(() => db.from('categorias').select('id, nome, tipo, cor').eq('usuario_id', req.usuario.id).order('id')),
     buscarTodas(() => db.from('categorias_aprendidas').select('chave, tipo, categoria_id').eq('usuario_id', req.usuario.id).order('id')),
     // Últimos lançamentos com categoria que a própria pessoa fez: a categoria mais usada por estabelecimento.
     q(
@@ -116,7 +116,7 @@ const lotes = (lista, n) => Array.from({ length: Math.ceil(lista.length / n) }, 
 async function digitaisExistentes(contaId, digitais) {
   const achadas = new Set();
   for (const lote of lotes([...new Set(digitais)], 150)) {
-    const linhas = await q(db.from('transacoes').select('digital').eq('conta_id', contaId).in('digital', lote));
+    const linhas = await buscarTodas(() => db.from('transacoes').select('digital').eq('conta_id', contaId).in('digital', lote).order('id'));
     for (const l of linhas) achadas.add(l.digital);
   }
   return achadas;
@@ -267,7 +267,7 @@ export async function confirmarItens(req, { importacaoId, cartao, itens }) {
   if (importacao.status === 'concluida') throw new HttpError(409, 'Esta importação já foi salva.');
   if (cartao && itens.some((i) => i.tipo !== 'saida')) throw new HttpError(400, 'No cartão só entram gastos. Desmarque os créditos.');
 
-  const categorias = await q(db.from('categorias').select('id').eq('usuario_id', req.usuario.id));
+  const categorias = await buscarTodas(() => db.from('categorias').select('id').eq('usuario_id', req.usuario.id).order('id'));
   const minhas = new Set(categorias.map((c) => c.id));
   for (const i of itens) if (i.categoria_id && !minhas.has(i.categoria_id)) throw new HttpError(400, 'Categoria não encontrada');
 

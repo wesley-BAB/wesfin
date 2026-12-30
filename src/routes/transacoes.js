@@ -101,14 +101,14 @@ router.get('/exportar', async (req, res) => {
 router.get('/vencidas', async (req, res) => {
   const agora = new Date();
   await gerarLancamentos(req.conta.id, agora);
-  const lista = await q(
+  const lista = await buscarTodas(() =>
     db.from('transacoes')
       .select(SELECT_TRANSACAO)
       .eq('conta_id', req.conta.id)
       .eq('status', 'a_pagar')
       .lt('data', agora.toISOString())
       .order('data')
-      .limit(200),
+      .order('id'),
   );
   res.json(lista);
 });

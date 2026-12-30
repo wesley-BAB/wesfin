@@ -56,7 +56,7 @@ router.get('/resumo', async (req, res) => {
       db.from('wesia_eventos').select('confianca, faixa, resposta, alteracoes, origem, acao, criado_em, resolvido_em').gte('criado_em', desde).not('resposta', 'is', null).order('id'),
       { executar: consulta },
     ),
-    consulta(db.from('wesia_candidatos').select('estado')),
+    buscarTodas(() => db.from('wesia_candidatos').select('estado').order('id'), { executar: consulta }),
     consulta(db.from('wesia_modelos').select('versao, metricas, criado_em, criado_por').eq('escopo', 'global').eq('ativo', true).order('versao', { ascending: false }).limit(1)),
     carregarConfig(),
   ]);
