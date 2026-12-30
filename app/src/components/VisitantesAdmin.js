@@ -10,6 +10,16 @@ const ROTULO_TIPO = {
   campanha: 'Campanhas', site: 'Outros sites',
 };
 const rotulo = (nome) => ROTULO_TIPO[nome] || nome || '—';
+const tempo = (segundos) => {
+  if (segundos === null || segundos === undefined) return 'sem tempo medido';
+  const total = Math.max(0, Math.round(Number(segundos) || 0));
+  if (total < 60) return `${total}s`;
+  const min = Math.floor(total / 60);
+  const seg = total % 60;
+  if (min < 60) return seg ? `${min}min ${seg}s` : `${min}min`;
+  const horas = Math.floor(min / 60);
+  return `${horas}h ${min % 60}min`;
+};
 const diaCurto = (dia) => {
   const [, mes, d] = String(dia || '').split('-');
   return d && mes ? `${d}/${mes}` : dia;
@@ -39,7 +49,7 @@ export function VisitantesAdmin({ avisar }) {
         <View className="min-w-[260px] flex-1">
           <Text className="text-2xl font-bold leading-8 tracking-tight text-tinta">Visitantes do site</Text>
           <Text className="text-base leading-6 text-tinta-2">
-            Página inicial e guias, sem contar o admin nem bots conhecidos. Visitante único é aproximado e muda todo dia, sem guardar IP.
+            Página inicial e guias, sem contar o admin nem bots conhecidos. Visitante único é aproximado e muda todo dia, sem guardar IP. O tempo é o período aproximado com a página visível; visitas antigas sem duração não entram na média.
           </Text>
         </View>
         <BotaoMini titulo="Atualizar" icone="refresh-cw" onPress={carregar} />
@@ -53,6 +63,12 @@ export function VisitantesAdmin({ avisar }) {
           </Text>
         </Cartao>
       ) : null}
+
+      <View className="flex-row flex-wrap gap-3">
+        <Tempo titulo="Tempo médio hoje" dados={dados.hoje} />
+        <Tempo titulo="Tempo médio 30 dias" dados={dados.ultimos30} />
+        <Tempo titulo="Tempo total 30 dias" dados={dados.ultimos30} total />
+      </View>
 
       <View className="flex-row flex-wrap gap-3">
         <Resumo titulo="Hoje" dados={dados.hoje} />
@@ -104,6 +120,10 @@ export function VisitantesAdmin({ avisar }) {
             <Text className="text-sm leading-5 text-tinta-mudo">
               {[r.dispositivo, r.navegador, r.cidade, r.pais].filter(Boolean).join(' · ')}
             </Text>
+            <Text className="text-sm font-medium leading-5 text-tinta">
+              {r.duracao_segundos === null || r.duracao_segundos === undefined
+                ? 'tempo não medido' : `ficou ${tempo(r.duracao_segundos)}`}
+            </Text>
           </View>
         )) : <Text className="text-base leading-6 text-tinta-2">Nenhum acesso registrado ainda.</Text>}
       </Cartao>
@@ -117,6 +137,23 @@ function Resumo({ titulo, dados }) {
       <Text className="text-xs font-semibold uppercase leading-4 tracking-wider text-tinta-mudo">{titulo}</Text>
       <Text className="text-3xl font-bold leading-9 text-tinta">{numero(dados?.visitantes)}</Text>
       <Text className="text-sm leading-5 text-tinta-2">visitantes aprox. · {numero(dados?.visitas)} visitas</Text>
+      <Text className="text-sm leading-5 text-tinta-mudo">tempo médio {tempo(dados?.tempoMedioSegundos)}</Text>
+    </Cartao>
+  );
+}
+
+function Tempo({ titulo, dados, total = false }) {
+  return (
+    <Cartao className="min-w-[180px] flex-1 gap-1">
+      <Text className="text-xs font-semibold uppercase leading-4 tracking-wider text-tinta-mudo">{titulo}</Text>
+      <Text className="text-3xl font-bold leading-9 text-tinta">
+        {tempo(total ? dados?.tempoTotalSegundos : dados?.tempoMedioSegundos)}
+      </Text>
+      <Text className="text-sm leading-5 text-tinta-2">
+        {total
+          ? `${numero(dados?.visitasComTempo)} visitas com tempo medido`
+          : `mediana ${tempo(dados?.tempoMedianaSegundos)} · ${numero(dados?.visitasComTempo)} visitas medidas`}
+      </Text>
     </Cartao>
   );
 }
@@ -130,7 +167,9 @@ function Lista({ titulo, itens = [], vazio = 'Sem dados nos últimos 30 dias.', 
         <View key={item.nome} className="gap-1">
           <View className="flex-row items-baseline justify-between gap-3">
             <Text className="flex-1 text-base leading-6 text-tinta" numberOfLines={1}>{transformar(item.nome)}</Text>
-            <Text className="text-sm leading-5 text-tinta-2">{numero(item.visitas)} visitas · {numero(item.visitantes)} visitantes</Text>
+            <Text className="text-sm leading-5 text-tinta-2">
+              {numero(item.visitas)} visitas · {numero(item.visitantes)} visitantes · média {tempo(item.tempoMedioSegundos)}
+            </Text>
           </View>
           <View className="h-2 overflow-hidden rounded-full bg-borda">
             <View className="h-full rounded-full bg-marca" style={{ width: `${Math.max(4, (item.visitas / maior) * 100)}%` }} />

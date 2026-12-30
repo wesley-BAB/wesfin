@@ -21,6 +21,40 @@ const BOTS = /bot|crawler|spider|slurp|bingpreview|facebookexternalhit|whatsapp|
 
 export const ehBot = (ua = '') => !String(ua).trim() || BOTS.test(String(ua));
 
+export const DURACAO_MAX_SEGUNDOS = 3600;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+export const visitaIdValido = (valor) => UUID.test(String(valor || ''));
+
+// Duração ativa na página, em segundos inteiros. Fora do intervalo ou
+// não numérica vira null (não entra na média); acima do teto é cortada.
+export function validarDuracao(valor) {
+  if (valor === null || valor === undefined || valor === '') return null;
+  const numero = Number(valor);
+  if (!Number.isFinite(numero) || numero < 0) return null;
+  return Math.min(DURACAO_MAX_SEGUNDOS, Math.floor(numero));
+}
+
+export function estatisticasTempo(linhas = []) {
+  const duracoes = linhas
+    .map((l) => validarDuracao(l?.duracao_segundos))
+    .filter((d) => d !== null)
+    .sort((a, b) => a - b);
+  if (!duracoes.length) {
+    return { visitasComTempo: 0, tempoTotalSegundos: 0, tempoMedioSegundos: null, tempoMedianaSegundos: null };
+  }
+  const total = duracoes.reduce((soma, d) => soma + d, 0);
+  const meio = Math.floor(duracoes.length / 2);
+  const mediana = duracoes.length % 2
+    ? duracoes[meio]
+    : Math.round((duracoes[meio - 1] + duracoes[meio]) / 2);
+  return {
+    visitasComTempo: duracoes.length,
+    tempoTotalSegundos: total,
+    tempoMedioSegundos: Math.round(total / duracoes.length),
+    tempoMedianaSegundos: mediana,
+  };
+}
+
 const limpar = (valor, max = 80) => {
   const texto = String(valor ?? '').trim().toLowerCase().replace(/[^a-z0-9._\- ]+/g, '').slice(0, max);
   return texto || null;
@@ -108,14 +142,24 @@ export function montarVisita({ corpo = {}, ip = '', userAgent = '', cabecalhos =
     pais,
     cidade,
     visitante_hash,
+    visita_id: visitaIdValido(corpo.visita_id) ? String(corpo.visita_id).toLowerCase() : null,
   };
 }
 
 const tabelaAusente = (erro) => /visitantes_site|visitantes_resumo|schema cache|does not exist|not find/i.test(String(erro?.message || erro || ''));
 
+const colunaTempoAusente = (erro) =>
+  /visita_id|duracao_segundos/.test(String(erro?.message || erro || '')) &&
+  /column|schema cache|does not exist|not find/i.test(String(erro?.message || erro || ''));
+
 export async function registrarVisita(visita) {
   if (!visita) return { registrado: false, motivo: 'ignorado' };
-  const { error } = await db.from('visitantes_site').insert(visita);
+  let { error } = await db.from('visitantes_site').insert(visita);
+  if (error && colunaTempoAusente(error)) {
+    // Migração 021 ainda não aplicada: conta a visita sem o ID de duração.
+    const { visita_id, ...semTempo } = visita;
+    ({ error } = await db.from('visitantes_site').insert(semTempo));
+  }
   if (error) {
     if (tabelaAusente(error)) return { registrado: false, motivo: 'migracao_pendente' };
     throw new Error(`Supabase: ${error.message}`);
@@ -128,17 +172,41 @@ export async function registrarVisita(visita) {
   return { registrado: true };
 }
 
+// Atualiza a duração da visita pelo ID anônimo gerado no cliente. Só sobe
+// (heartbeat atrasado não reduz), com teto de 1h. Sem migração 021, ignora.
+export async function atualizarTempoVisita({ visitaId, duracaoSegundos, userAgent = '' } = {}) {
+  const duracao = validarDuracao(duracaoSegundos);
+  if (!visitaIdValido(visitaId) || duracao === null || ehBot(userAgent)) {
+    return { atualizado: false, motivo: 'ignorado' };
+  }
+  const { data, error } = await db.from('visitantes_site')
+    .update({ duracao_segundos: duracao })
+    .eq('visita_id', String(visitaId).toLowerCase())
+    .or(`duracao_segundos.is.null,duracao_segundos.lt.${duracao}`)
+    .select('id');
+  if (error) {
+    if (colunaTempoAusente(error) || tabelaAusente(error)) {
+      return { atualizado: false, motivo: 'migracao_pendente' };
+    }
+    throw new Error(`Supabase: ${error.message}`);
+  }
+  return { atualizado: Boolean(data?.length) };
+}
+
 function agrupar(linhas, chave, limite = 10) {
   const mapa = new Map();
   for (const linha of linhas) {
     const nome = linha[chave] || '—';
-    const atual = mapa.get(nome) || { nome, visitas: 0, visitantes: new Set() };
+    const atual = mapa.get(nome) || { nome, visitas: 0, visitantes: new Set(), linhas: [] };
     atual.visitas += 1;
+    atual.linhas.push(linha);
     if (linha.visitante_hash) atual.visitantes.add(linha.visitante_hash);
     mapa.set(nome, atual);
   }
   return [...mapa.values()]
-    .map(({ nome, visitas, visitantes }) => ({ nome, visitas, visitantes: visitantes.size }))
+    .map(({ nome, visitas, visitantes, linhas: grupo }) => ({
+      nome, visitas, visitantes: visitantes.size, ...estatisticasTempo(grupo),
+    }))
     .sort((a, b) => b.visitas - a.visitas || a.nome.localeCompare(b.nome))
     .slice(0, limite);
 }
@@ -151,6 +219,7 @@ export function resumirVisitas(linhas = [], agora = new Date()) {
     return {
       visitas: parte.length,
       visitantes: new Set(parte.map((l) => l.visitante_hash).filter(Boolean)).size,
+      ...estatisticasTempo(parte),
     };
   };
   const ultimos30 = linhas.filter((l) => l.dia >= diaMenos(29));
@@ -176,8 +245,9 @@ export function resumirVisitas(linhas = [], agora = new Date()) {
     recentes: [...linhas]
       .sort((a, b) => String(b.criado_em).localeCompare(String(a.criado_em)))
       .slice(0, 20)
-      .map(({ criado_em, dia, caminho, origem_nome, origem_tipo, dispositivo, navegador, pais, cidade }) => ({
+      .map(({ criado_em, dia, caminho, origem_nome, origem_tipo, dispositivo, navegador, pais, cidade, duracao_segundos }) => ({
         criado_em, dia, caminho, origem_nome, origem_tipo, dispositivo, navegador, pais, cidade,
+        duracao_segundos: validarDuracao(duracao_segundos),
       })),
   };
 }
@@ -187,21 +257,31 @@ export async function resumoVisitantes() {
   if (!rpc.error && rpc.data) return { disponivel: true, ...rpc.data };
   if (rpc.error && !tabelaAusente(rpc.error)) throw new Error(`Supabase: ${rpc.error.message}`);
   try {
-    const linhas = await buscarTodas(() =>
-      db.from('visitantes_site')
-        .select('id, criado_em, dia, caminho, origem_tipo, origem_nome, utm_source, utm_campaign, dispositivo, navegador, pais, cidade, visitante_hash')
-        .order('id'),
-    );
+    let linhas;
+    try {
+      linhas = await buscarTodas(() =>
+        db.from('visitantes_site')
+          .select('id, criado_em, dia, caminho, origem_tipo, origem_nome, utm_source, utm_campaign, dispositivo, navegador, pais, cidade, visitante_hash, duracao_segundos')
+          .order('id'),
+      );
+    } catch (erro) {
+      if (!colunaTempoAusente(erro)) throw erro;
+      linhas = await buscarTodas(() =>
+        db.from('visitantes_site')
+          .select('id, criado_em, dia, caminho, origem_tipo, origem_nome, utm_source, utm_campaign, dispositivo, navegador, pais, cidade, visitante_hash')
+          .order('id'),
+      );
+    }
     return resumirVisitas(linhas);
   } catch (erro) {
     if (tabelaAusente(erro)) {
       return {
         disponivel: false,
         migracao: 'supabase/migracao_020_visitantes.sql',
-        hoje: { visitas: 0, visitantes: 0 },
-        ultimos7: { visitas: 0, visitantes: 0 },
-        ultimos30: { visitas: 0, visitantes: 0 },
-        total: { visitas: 0, visitantes: 0 },
+        hoje: { visitas: 0, visitantes: 0, ...estatisticasTempo([]) },
+        ultimos7: { visitas: 0, visitantes: 0, ...estatisticasTempo([]) },
+        ultimos30: { visitas: 0, visitantes: 0, ...estatisticasTempo([]) },
+        total: { visitas: 0, visitantes: 0, ...estatisticasTempo([]) },
         serie: [], origens: [], tiposOrigem: [], paginas: [], campanhas: [],
         dispositivos: [], navegadores: [], paises: [], recentes: [],
       };
