@@ -8,7 +8,7 @@ const dataBr = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('pt-BR',
 
 const ORGANIZACAO = { '@type': 'Organization', name: 'WESFIN', url: `${SITE}/`, logo: `${SITE}/apple-touch-icon.png` };
 
-function pagina({ titulo, descricao, url, tipoOg = 'article', dadosEstruturados, conteudo }) {
+function pagina({ titulo, descricao, url, tipoOg = 'article', dadosEstruturados, conteudo, publicado, atualizado }) {
   return `<!doctype html>
 <html lang="pt-BR">
 <head>
@@ -16,10 +16,19 @@ function pagina({ titulo, descricao, url, tipoOg = 'article', dadosEstruturados,
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${esc(titulo)}</title>
   <meta name="description" content="${esc(descricao)}">
+  <meta name="keywords" content="app financeiro, app de finanças, controle financeiro, controle de gastos, finanças pessoais, WESFIN">
+  <meta name="author" content="WESFIN">
+  <meta name="application-name" content="WESFIN">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="WESFIN">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="canonical" href="${url}">
+  <link rel="alternate" hreflang="pt-BR" href="${url}">
+  <link rel="alternate" hreflang="x-default" href="${url}">
   <meta name="robots" content="index, follow, max-image-preview:large">
   <meta name="theme-color" content="#2e9d4f">
-  <link rel="icon" href="/favicon.ico">
+  <link rel="icon" type="image/png" sizes="96x96" href="/favicon.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
   <link rel="stylesheet" href="/guias.css">
@@ -30,17 +39,29 @@ function pagina({ titulo, descricao, url, tipoOg = 'article', dadosEstruturados,
   <meta property="og:title" content="${esc(titulo)}">
   <meta property="og:description" content="${esc(descricao)}">
   <meta property="og:image" content="${SITE}/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:alt" content="WESFIN: controle financeiro com a assistente WESIA">
+  ${publicado ? `<meta property="article:published_time" content="${publicado}">
+  <meta property="article:modified_time" content="${atualizado}">
+  <meta property="article:section" content="Finanças pessoais">
+  <meta property="article:author" content="WESFIN">` : ''}
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="${esc(titulo)}">
+  <meta name="twitter:description" content="${esc(descricao)}">
+  <meta name="twitter:image" content="${SITE}/og.png">
+  <meta name="twitter:image:alt" content="WESFIN: controle financeiro com a assistente WESIA">
   <script type="application/ld+json">
 ${json({ '@context': 'https://schema.org', '@graph': dadosEstruturados })}
   </script>
 </head>
 <body>
+  <a class="pular" href="#conteudo">Pular para o conteúdo</a>
   <header class="topo">
     <div class="largura">
       <a class="logo" href="/" aria-label="WESFIN, página inicial">
-        <img class="logo-claro" src="/marca-fundo-claro.svg" width="40" height="28" alt="">
-        <img class="logo-escuro" src="/marca-fundo-escuro.svg" width="40" height="28" alt="">
+        <picture><source media="(prefers-color-scheme: dark)" srcset="/marca-fundo-escuro.svg"><img src="/marca-fundo-claro.svg" width="40" height="28" alt="" decoding="async" fetchpriority="high"></picture>
         <span>WES<b>FIN</b></span>
       </a>
       <nav aria-label="Seções">
@@ -51,7 +72,7 @@ ${json({ '@context': 'https://schema.org', '@graph': dadosEstruturados })}
       </nav>
     </div>
   </header>
-  <main>
+  <main id="conteudo">
 ${conteudo}
   </main>
   <footer>
@@ -79,6 +100,8 @@ export function paginaGuia(guia, todos) {
     titulo: `${guia.titulo} | WESFIN`,
     descricao: guia.resumo,
     url,
+    publicado: guia.publicado,
+    atualizado: guia.atualizado,
     dadosEstruturados: [
       {
         '@type': 'Article',

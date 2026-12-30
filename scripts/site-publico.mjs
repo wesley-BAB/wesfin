@@ -35,15 +35,22 @@ for (const guia of GUIAS) {
 copyFileSync(raiz('site/guias.css'), dist('guias.css'));
 
 writeFileSync(dist('site.webmanifest'), JSON.stringify({
+  id: '/',
   name: 'WESFIN – Controle financeiro',
   short_name: 'WESFIN',
-  description: 'Controle financeiro com a assistente WESIA.',
+  description: 'App financeiro para controle de gastos, cartões, faturas e metas com a assistente WESIA.',
   lang: 'pt-BR',
   start_url: '/',
+  scope: '/',
   display: 'standalone',
+  categories: ['finance', 'productivity'],
   background_color: '#f6f6f3',
   theme_color: '#2e9d4f',
-  icons: [{ src: '/apple-touch-icon.png', sizes: '1024x1024', type: 'image/png', purpose: 'any' }],
+  icons: [
+    { src: '/favicon.png', sizes: '96x96', type: 'image/png', purpose: 'any' },
+    { src: '/apple-touch-icon.png', sizes: '1024x1024', type: 'image/png', purpose: 'any' },
+  ],
+  screenshots: [{ src: '/og.png', sizes: '1200x630', type: 'image/png', form_factor: 'wide', label: 'WESFIN: controle financeiro com a assistente WESIA' }],
   // "Compartilhar com o WESFIN" (PWA instalado no Android): app/public/sw.js recebe e abre /importar.
   share_target: {
     action: '/receber',
@@ -64,29 +71,33 @@ for (const arquivo of readdirSync(raiz('site'))) if (/^google[0-9a-f]+\.html$/.t
 copyFileSync(raiz('app/assets/marca/marca-fundo-claro.svg'), dist('marca-fundo-claro.svg'));
 copyFileSync(raiz('app/assets/marca/marca-fundo-escuro.svg'), dist('marca-fundo-escuro.svg'));
 copyFileSync(raiz('app/assets/icon.png'), dist('apple-touch-icon.png'));
+copyFileSync(raiz('app/assets/favicon.png'), dist('favicon.png'));
 
 const rotas = rotasDoApp(fileURLToPath(new URL('../app/src/app', import.meta.url)));
 
 writeFileSync(dist('robots.txt'), [
   'User-agent: *',
   'Allow: /$',
+  'Allow: /guias/',
   'Disallow: /api/',
+  'Disallow: /app.html',
+  'Disallow: /404.html',
   ...rotas.map((r) => `Disallow: ${r}`),
   '',
   `Sitemap: ${SITE}/sitemap.xml`,
   '',
 ].join('\n'));
 
-const hoje = new Date().toISOString().slice(0, 10);
 const ultimoGuia = GUIAS.map((g) => g.atualizado).sort().at(-1);
+// Sem lastmod inventado na home: ela muda com o código, não com a data do build.
 const enderecos = [
-  { loc: `${SITE}/`, lastmod: hoje, prioridade: '1.0' },
-  { loc: `${SITE}/guias/`, lastmod: ultimoGuia, prioridade: '0.8' },
-  ...GUIAS.map((g) => ({ loc: `${SITE}/guias/${g.slug}/`, lastmod: g.atualizado, prioridade: '0.7' })),
+  { loc: `${SITE}/` },
+  { loc: `${SITE}/guias/`, lastmod: ultimoGuia },
+  ...GUIAS.map((g) => ({ loc: `${SITE}/guias/${g.slug}/`, lastmod: g.atualizado })),
 ];
 writeFileSync(dist('sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${enderecos.map((e) => `  <url><loc>${e.loc}</loc><lastmod>${e.lastmod}</lastmod><priority>${e.prioridade}</priority></url>`).join('\n')}
+${enderecos.map((e) => `  <url><loc>${e.loc}</loc>${e.lastmod ? `<lastmod>${e.lastmod}</lastmod>` : ''}</url>`).join('\n')}
 </urlset>
 `);
 
